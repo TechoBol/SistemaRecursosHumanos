@@ -1,8 +1,24 @@
 import { errorToast, successToast } from "./toasts";
 
+export interface SeniorityBreakdown {
+  isAvailable: boolean;
+  ruleVersion: "LEGACY" | "INCLUSIVE";
+  hireDate: string | null;
+  milestoneType: "2_YEARS" | "5_YEARS_UPCOMING" | "5_YEARS_REACHED" | "NONE";
+  milestoneDate: string | null;
+  appliedPercentage: 0 | 5 | 11;
+  computableDays: number | null;
+  daysAt0: number | null;
+  daysAt5: number | null;
+  daysAt11: number | null;
+  effectiveDate: string | null;
+  unavailableReason?: string;
+}
+
 export interface PayrollItem {
   id: number;
   employeeId: number;
+  contractId?: number | null;
   employeeName: string;
   employeeDocumentNumber: string;
   employeeCiExtension?: string | null;
@@ -10,6 +26,7 @@ export interface PayrollItem {
   employeeBirthDate?: string | null;
   employeeGender?: string | null;
   hireDate: string | null;
+  endDate?: string | null;
   employeeType: string;
   jobTitleName: string;
   contractJobTitleName?: string;
@@ -34,6 +51,7 @@ export interface PayrollItem {
   advanceDeduction: number;
   totalDeductions: number;
   netSalary: number;
+  seniorityDetails?: SeniorityBreakdown;
   status: string;
   createdAt: string;
   updatedAt: string;

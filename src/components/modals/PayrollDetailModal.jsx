@@ -61,79 +61,47 @@ const getIncidentInfo = (type) => {
   return {label: type || "Incidencia", bg: "#f1f5f9", color: "#334155"};
 };
 
-// =============== CÁLCULO DEL BONO DE ANTIGÜEDAD ===============
-const getSeniorityDetails = (payroll) => {
+// =============== PRESENTACIÓN DEL BONO DE ANTIGÜEDAD ===============
+const MILESTONE_LABELS = {
+  "2_YEARS": "Cumple 2 años:",
+  "5_YEARS_UPCOMING": "Cumple 5 años:",
+  "5_YEARS_REACHED": "Cumplió 5 años:",
+  NONE: "Hito antigüedad:",
+};
+
+const formatSeniorityPresentation = (payroll) => {
   if (!payroll) return null;
 
-  const totalWorkedDays = Number(payroll.workedDays ?? 30);
+  const details = payroll.seniorityDetails;
+  const fallbackHireDate = payroll.hireDate ? formatDate(payroll.hireDate) : "-";
 
-  if (payroll.employeeType === "Consultor" || payroll.employeeType === "Promotor") {
+  if (!details || !details.isAvailable) {
     return {
-      hireDateFormatted: payroll.hireDate ? formatDate(payroll.hireDate) : "-",
-      milestoneLabel: "Cumple 2 años:",
-      milestoneDate: "-",
-      percentage: "0%",
-      daysWithoutBonus: totalWorkedDays,
-      daysWithBonus: 0,
-      calculatedBonus: 0,
-      isConsultant: true,
-    };
-  }
-
-  if (!payroll.hireDate) {
-    return {
-      hireDateFormatted: "-",
-      milestoneLabel: "Cumple 2 años:",
-      milestoneDate: "-",
-      percentage: "0%",
-      daysWithoutBonus: totalWorkedDays,
-      daysWithBonus: 0,
+      hireDateFormatted: details?.hireDate ? formatDate(details.hireDate) : fallbackHireDate,
+      milestoneLabel: MILESTONE_LABELS[details?.milestoneType] || "Hito antigüedad:",
+      milestoneDate: details?.milestoneDate ? formatDate(details.milestoneDate) : "-",
+      percentage:
+        details?.appliedPercentage !== undefined && details?.appliedPercentage !== null
+          ? `${details.appliedPercentage}%`
+          : "No disponible",
+      daysWithoutBonus: "No disponible",
+      daysWithBonus: "No disponible",
       calculatedBonus: payroll.seniorityBonus ?? 0,
+      customDaysLabels: null,
     };
   }
 
-  const [hYear, hMonth, hDay] = String(payroll.hireDate).split("T")[0].split("-").map(Number);
-  const hireDateFormatted = `${String(hDay).padStart(2, "0")}/` + `${String(hMonth).padStart(2, "0")}/${hYear}`;
-  const currentYear = Number(payroll.year);
-  const currentMonth = Number(payroll.month);
-  const anniversary2 = new Date(hYear + 2, hMonth - 1, hDay);
-  const anniversary5 = new Date(hYear + 5, hMonth - 1, hDay);
+  const isTransitionTo11 =
+    details.milestoneType === "5_YEARS_UPCOMING" && details.appliedPercentage === 11;
 
-  const formatD = (d) =>
-    `${String(d.getDate()).padStart(2, "0")}/` +
-    `${String(d.getMonth() + 1).padStart(2, "0")}/` +
-    `${d.getFullYear()}`;
-
-  const monthEnd = new Date(currentYear, currentMonth, 0);
-
-  // Cumple 2 años durante este período
-  if (anniversary2.getFullYear() === currentYear && anniversary2.getMonth() === currentMonth - 1) {
-    const annDay = anniversary2.getDate();
-    const daysWithoutBonus = Math.min(annDay, totalWorkedDays);
-    const daysWithBonus = Math.max(0, totalWorkedDays - daysWithoutBonus);
+  if (isTransitionTo11) {
     return {
-      hireDateFormatted,
-      milestoneLabel: "Cumple 2 años:",
-      milestoneDate: formatD(anniversary2),
-      percentage: "5%",
-      daysWithoutBonus,
-      daysWithBonus,
-      calculatedBonus: payroll.seniorityBonus ?? 0,
-    };
-  }
-
-  // Cumple 5 años durante este período
-  if (anniversary5.getFullYear() === currentYear && anniversary5.getMonth() === currentMonth - 1) {
-    const annDay = anniversary5.getDate();
-    const daysAt5 = Math.min(annDay, totalWorkedDays);
-    const daysAt11 = Math.max(0, totalWorkedDays - daysAt5);
-    return {
-      hireDateFormatted,
-      milestoneLabel: "Cumple 5 años:",
-      milestoneDate: formatD(anniversary5),
-      percentage: "11%",
-      daysWithoutBonus: daysAt5,
-      daysWithBonus: daysAt11,
+      hireDateFormatted: details.hireDate ? formatDate(details.hireDate) : fallbackHireDate,
+      milestoneLabel: MILESTONE_LABELS[details.milestoneType],
+      milestoneDate: details.milestoneDate ? formatDate(details.milestoneDate) : "-",
+      percentage: `${details.appliedPercentage}%`,
+      daysWithoutBonus: details.daysAt5 ?? 0,
+      daysWithBonus: details.daysAt11 ?? 0,
       calculatedBonus: payroll.seniorityBonus ?? 0,
       customDaysLabels: {
         without: "Días al 5%:",
@@ -142,41 +110,15 @@ const getSeniorityDetails = (payroll) => {
     };
   }
 
-  // Aún no cumple 2 años
-  if (monthEnd < anniversary2) {
-    return {
-      hireDateFormatted,
-      milestoneLabel: "Cumple 2 años:",
-      milestoneDate: formatD(anniversary2),
-      percentage: "0%",
-      daysWithoutBonus: totalWorkedDays,
-      daysWithBonus: 0,
-      calculatedBonus: payroll.seniorityBonus ?? 0,
-    };
-  }
-
-  // Entre 2 y 5 años
-  if (monthEnd < anniversary5) {
-    return {
-      hireDateFormatted,
-      milestoneLabel: "Cumple 5 años:",
-      milestoneDate: formatD(anniversary5),
-      percentage: "5%",
-      daysWithoutBonus: 0,
-      daysWithBonus: totalWorkedDays,
-      calculatedBonus: payroll.seniorityBonus ?? 0,
-    };
-  }
-
-  // 5 años o más
   return {
-    hireDateFormatted,
-    milestoneLabel: "Cumplió 5 años:",
-    milestoneDate: formatD(anniversary5),
-    percentage: "11%",
-    daysWithoutBonus: 0,
-    daysWithBonus: totalWorkedDays,
+    hireDateFormatted: details.hireDate ? formatDate(details.hireDate) : fallbackHireDate,
+    milestoneLabel: MILESTONE_LABELS[details.milestoneType] || "Hito antigüedad:",
+    milestoneDate: details.milestoneDate ? formatDate(details.milestoneDate) : "-",
+    percentage: `${details.appliedPercentage}%`,
+    daysWithoutBonus: details.daysAt0 ?? 0,
+    daysWithBonus: (details.daysAt5 ?? 0) + (details.daysAt11 ?? 0),
     calculatedBonus: payroll.seniorityBonus ?? 0,
+    customDaysLabels: null,
   };
 };
 
@@ -238,7 +180,10 @@ const PayrollDetailModal = ({ isOpen, payroll = null, onClose }) => {
     });
   }, [advances, payroll]);
 
-  const seniorityDetails = useMemo(() => getSeniorityDetails(payroll), [payroll]);
+  const seniorityDetails = useMemo(
+    () => formatSeniorityPresentation(payroll),
+    [payroll]
+  );
 
   if (!isOpen || !payroll) return null;
 

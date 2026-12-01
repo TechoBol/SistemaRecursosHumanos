@@ -201,16 +201,14 @@ const calculateSeniorityBonus = (
   /*
    * Cumple 2 años DURANTE este mes.
    *
-   * Ej:
-   * aniversario 07/09
-   * hoy 10/09
-   * => 3 días de bono.
+   * Se incluye el día de ingreso/aniversario:
+   * Ej: si el mes tiene 30 días y cumple el día 1 => 30 días de bono (0 anteriores).
+   * Ej: si cumple el día 3 => 28 días de bono (2 anteriores).
    */
   if (sameMonth(anniversary2, today)) {
-    const bonusDays = clampDays(
-      effectiveDate.getDate() -
-      anniversary2.getDate()
-    );
+    const endDay = getPayrollDay(effectiveDate);
+    const startDay = Math.min(anniversary2.getDate(), 30);
+    const bonusDays = clampDays(endDay - startDay + 1);
     return {
       amount: (fullBonus5 / 30) * bonusDays,
       description: `2 a 4 años (5 %) - ${bonusDays} días de bono`,
@@ -235,19 +233,18 @@ const calculateSeniorityBonus = (
    * Cumple 5 años DURANTE este mes.
    *
    * Antes del aniversario sigue cobrando 5 %.
-   * Desde el aniversario cobra 11 %.
+   * Desde el día del aniversario (inclusive) cobra 11 %.
    */
   if (sameMonth(anniversary5, today)) {
     const totalPayrollDays = getPayrollDay(effectiveDate);
-    const daysAt11 = clampDays(
-      effectiveDate.getDate() - anniversary5.getDate()
-    );
+    const startDay = Math.min(anniversary5.getDate(), 30);
+    const daysAt11 = clampDays(totalPayrollDays - startDay + 1);
     const daysAt5 = Math.max(totalPayrollDays - daysAt11, 0);
     const amountAt5 = (fullBonus5 / 30) * daysAt5;
     const amountAt11 = (fullBonus11 / 30) * daysAt11;
     return {
       amount: amountAt5 + amountAt11,
-      description: `5 años o más (11 %) - ${daysAt11} días al 11 %`,
+      description: `5 años o más (11 %) - ${daysAt11} días al 11 % / ${daysAt5} días al 5 %`,
     };
   }
 
