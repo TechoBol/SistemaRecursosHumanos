@@ -468,7 +468,7 @@ export const exportConsolidatedPayrollExcel = async ({
       zebraToggle = false;
       division.payrolls.forEach((emp) => {
         const observationsText = buildEmployeeObservations(
-          emp.employeeId,
+          emp,
           incidentsMap,
           advancesMap
         );

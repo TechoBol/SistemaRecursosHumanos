@@ -114,7 +114,7 @@ const buildConsolidatedEmployeeTableRow = (
   advancesMap
 ) => {
   const observationsText = buildEmployeeObservations(
-    employee.employeeId,
+    employee,
     incidentsMap,
     advancesMap
   );

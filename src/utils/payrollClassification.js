@@ -254,11 +254,61 @@ export const buildIncidentsAndAdvancesMaps = (incidents = [], advances = []) => 
 };
 
 /**
- * Construye el texto detallado de observaciones (faltas, permisos, anticipos).
+ * Extrae la fecha en formato YYYY-MM-DD sin conversión de zona horaria.
  */
-export const buildEmployeeObservations = (employeeId, incidentsMap, advancesMap) => {
-  const empIncidents = incidentsMap[employeeId] || [];
-  const empAdvances = advancesMap[employeeId] || [];
+const extractIsoDate = (value) => {
+  if (!value) return "";
+  if (typeof value === "string") return value.split("T")[0];
+  if (value instanceof Date && !isNaN(value.getTime())) {
+    return value.toISOString().split("T")[0];
+  }
+  return "";
+};
+
+/**
+ * Verifica si una fecha (YYYY-MM-DD o ISO) pertenece al período (año/mes)
+ * y al rango de fechas del contrato asociado a una fila de planilla (hireDate..endDate).
+ */
+export const isDateWithinPayrollContract = (dateValue, payroll) => {
+  const dateStr = extractIsoDate(dateValue);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !payroll) return false;
+
+  if (payroll.year && payroll.month) {
+    const [y, m] = dateStr.split("-").map(Number);
+    if (y !== Number(payroll.year) || m !== Number(payroll.month)) {
+      return false;
+    }
+  }
+
+  const hireDateStr = extractIsoDate(payroll.hireDate);
+  const endDateStr = extractIsoDate(payroll.endDate);
+
+  if (hireDateStr && dateStr < hireDateStr) return false;
+  if (endDateStr && dateStr > endDateStr) return false;
+
+  return true;
+};
+
+/**
+ * Construye el texto detallado de observaciones (faltas, permisos, anticipos)
+ * filtrando por el rango de fechas del contrato cuando se recibe la fila de planilla.
+ */
+export const buildEmployeeObservations = (employeeOrId, incidentsMap, advancesMap) => {
+  const isPayrollObj = typeof employeeOrId === "object" && employeeOrId !== null;
+  const employeeId = isPayrollObj ? employeeOrId.employeeId : employeeOrId;
+  const rawIncidents = incidentsMap[employeeId] || [];
+  const rawAdvances = advancesMap[employeeId] || [];
+
+  const empIncidents = isPayrollObj
+    ? rawIncidents.filter((inc) =>
+        isDateWithinPayrollContract(inc.date || inc.incidentDate, employeeOrId)
+      )
+    : rawIncidents;
+  const empAdvances = isPayrollObj
+    ? rawAdvances.filter((adv) =>
+        isDateWithinPayrollContract(adv.date || adv.advanceDate, employeeOrId)
+      )
+    : rawAdvances;
   const lines = [];
 
   empIncidents.forEach((inc) => {
