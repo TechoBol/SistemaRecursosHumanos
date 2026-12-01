@@ -12,11 +12,14 @@ import {
   getFormattedUpdateTimestamp,
 } from "../components/ui/PayrollPDF.styles";
 import {
-  CONSOLIDATED_JOB_CATEGORIES,
-  findJobCategory,
-  getFiscalOrderForConsolidated,
-  formatBranchTitle,
   calculatePayrollTotals,
+  getCompanyKey,
+  getEmployeeFullName,
+  buildIncidentsAndAdvancesMaps,
+  buildEmployeeObservations,
+  groupConsolidatedPayrolls,
+  computeNetByContractType,
+  formatContractSummaryLabel,
 } from "./payrollClassification";
 
 const COMPANY_LOCATION = "Cochabamba - Bolivia";
@@ -36,13 +39,6 @@ const COMPANY_LOGOS = {
   },
 };
 
-const getCompanyKey = (companyName = "") => {
-  const name = companyName.toLowerCase();
-  if (name.includes("megadis")) return "MEGADIS";
-  if (name.includes("rhinocons")) return "RHINOCONS";
-  return "TECHOBOL";
-};
-
 const loadImage = (src) =>
   new Promise((resolve, reject) => {
     const image = new Image();
@@ -50,14 +46,6 @@ const loadImage = (src) =>
     image.onerror = reject;
     image.src = src;
   });
-
-const getEmployeeFullName = (employee) => {
-  if (employee.employeeLastNames) {
-    return `${employee.employeeLastNames} ${employee.employeeFirstNames || ""
-      }`.trim();
-  }
-  return employee.employeeName || "-";
-};
 
 const drawCompanyLogo = async (doc, companyName) => {
   const companyKey = getCompanyKey(companyName);
@@ -115,70 +103,6 @@ const drawUpdateMetadataBox = (
   doc.setFontSize(6.2);
   doc.setTextColor(...theme.mutedText);
   doc.text(timestamp.timeLine, textX, y + 12.6);
-};
-
-const sortEmployeesByName = (employees = []) =>
-  [...employees].sort((a, b) =>
-    getEmployeeFullName(a).localeCompare(getEmployeeFullName(b), "es", {
-      sensitivity: "base",
-    })
-  );
-
-/** Formatear fecha a DD/MM/AAAA */
-const formatSlashDate = (dateVal) => {
-  if (!dateVal) return "";
-  const str = typeof dateVal === "string" ? dateVal.split("T")[0] : "";
-  const parts = str.split("-");
-  if (parts.length === 3) {
-    return `${parts[2].padStart(2, "0")}/${parts[1].padStart(2, "0")}/${parts[0]}`;
-  }
-  return str;
-};
-
-/**
- * Construir el texto detallado de observaciones (faltas, permisos, anticipos)
- */
-const buildEmployeeObservations = (employeeId, incidentsMap, advancesMap) => {
-  const empIncidents = incidentsMap[employeeId] || [];
-  const empAdvances = advancesMap[employeeId] || [];
-  const lines = [];
-
-  // Faltas y Permisos
-  empIncidents.forEach((inc) => {
-    const isAbsence =
-      inc.type === "absence" ||
-      inc.type === "ABSENCE" ||
-      String(inc.type).toLowerCase().includes("falta");
-    const isPermission =
-      inc.type === "permission" ||
-      inc.type === "PERMISSION" ||
-      String(inc.type).toLowerCase().includes("permiso");
-
-    if (isAbsence || isPermission) {
-      const label = isAbsence ? "Falta" : "Permiso";
-      const isHalf =
-        inc.duration === "halfDay" ||
-        inc.durationType === "HALF_DAY" ||
-        String(inc.duration).toLowerCase().includes("half");
-      const dayText = isHalf ? "0.5 dia" : "1 dia";
-      const dateFormatted = formatSlashDate(inc.date || inc.incidentDate);
-      lines.push(`${label} de ${dayText} en ${dateFormatted}`);
-    }
-  });
-
-  // Anticipos
-  empAdvances.forEach((adv) => {
-    const isDebt =
-      adv.type === "debt" ||
-      adv.type === "DEBT" ||
-      String(adv.type).toLowerCase().includes("deuda");
-    const advConcept = isDebt ? "reposicion" : "adelanto";
-    const amountFormatted = formatMoneyPdf(adv.amount);
-    const dateFormatted = formatSlashDate(adv.date || adv.advanceDate);
-    lines.push(`Anticipo (${advConcept}) Bs ${amountFormatted} en ${dateFormatted}`);
-  });
-
-  return lines.length > 0 ? lines.join("\n") : "-";
 };
 
 /** FILA DE EMPLEADO (CONSOLIDADA: incluye columna Tipo Contrato y columna Observaciones) */
@@ -393,32 +317,11 @@ const buildConsolidatedTableBody = (
   incidentsMap,
   advancesMap
 ) => {
-  const consolidatedKey = getCompanyKey(consolidatedCompanyName);
-  const orderedFiscalKeys = getFiscalOrderForConsolidated(consolidatedKey);
-
-  // 1. Agrupar empleados por empresa fiscal
-  const payrollsByFiscal = {};
-  payrolls.forEach((p) => {
-    const fiscalKey = getCompanyKey(p.contractCompanyName);
-    if (!payrollsByFiscal[fiscalKey]) {
-      payrollsByFiscal[fiscalKey] = [];
-    }
-    payrollsByFiscal[fiscalKey].push(p);
-  });
-
-  const existingFiscalKeys = Object.keys(payrollsByFiscal);
-  const keysToProcess = [
-    ...orderedFiscalKeys.filter((k) => existingFiscalKeys.includes(k)),
-    ...existingFiscalKeys.filter((k) => !orderedFiscalKeys.includes(k)),
-  ];
-
+  const fiscalGroups = groupConsolidatedPayrolls(payrolls, consolidatedCompanyName);
   const rows = [];
   let index = 1;
 
-  keysToProcess.forEach((fiscalKey) => {
-    const fiscalPayrolls = payrollsByFiscal[fiscalKey] || [];
-    if (fiscalPayrolls.length === 0) return;
-
+  fiscalGroups.forEach(({ fiscalKey, divisions, fiscalTotals }) => {
     // Header del Grupo Principal (Empresa Fiscal) - 17 columnas en total
     rows.push([
       {
@@ -435,53 +338,8 @@ const buildConsolidatedTableBody = (
       },
     ]);
 
-    // 2. Clasificar empleados en Categorías Centrales y Sucursales
-    const centralEmployees = [];
-    const branchEmployeesMap = {};
-
-    fiscalPayrolls.forEach((p) => {
-      const category = findJobCategory(p.contractJobTitleName);
-      if (category) {
-        centralEmployees.push({ payroll: p, category });
-      } else {
-        const branchKey = (p.branchName || "SIN SUCURSAL").trim();
-        if (!branchEmployeesMap[branchKey]) {
-          branchEmployeesMap[branchKey] = [];
-        }
-        branchEmployeesMap[branchKey].push(p);
-      }
-    });
-
-    const divisionSections = [];
-
-    // Secciones centrales (Directorio, Gerencia General, Administración)
-    CONSOLIDATED_JOB_CATEGORIES.forEach((cat) => {
-      const emps = centralEmployees
-        .filter((item) => item.category.key === cat.key)
-        .map((item) => item.payroll);
-      if (emps.length > 0) {
-        divisionSections.push({
-          title: cat.title || cat.name || "",
-          payrolls: sortEmployeesByName(emps),
-        });
-      }
-    });
-
-    // Secciones de Sucursales
-    const sortedBranchKeys = Object.keys(branchEmployeesMap).sort((a, b) =>
-      a.localeCompare(b, "es", { sensitivity: "base" })
-    );
-
-    sortedBranchKeys.forEach((branchName) => {
-      const emps = branchEmployeesMap[branchName];
-      divisionSections.push({
-        title: formatBranchTitle(branchName),
-        payrolls: sortEmployeesByName(emps),
-      });
-    });
-
     // Construir filas por cada división
-    divisionSections.forEach((division) => {
+    divisions.forEach((division) => {
       rows.push([
         {
           content: `    ${division.title.toUpperCase()}`,
@@ -509,10 +367,9 @@ const buildConsolidatedTableBody = (
         );
       });
 
-      const divisionTotals = calculatePayrollTotals(division.payrolls);
       rows.push(
         buildConsolidatedTotalsRow(
-          divisionTotals,
+          division.totals,
           theme,
           `TOTAL ${division.title.toUpperCase()}`,
           "division"
@@ -521,7 +378,6 @@ const buildConsolidatedTableBody = (
     });
 
     // Subtotal de la Empresa Fiscal
-    const fiscalTotals = calculatePayrollTotals(fiscalPayrolls);
     rows.push(
       buildConsolidatedTotalsRow(
         fiscalTotals,
@@ -708,23 +564,7 @@ export const exportConsolidatedPayrollPdf = async ({
   const timestamp = getFormattedUpdateTimestamp();
 
   // Mapear incidencias y anticipos por employeeId para acceso O(1)
-  const incidentsMap = {};
-  if (Array.isArray(incidents)) {
-    incidents.forEach((inc) => {
-      const empId = inc.employeeId;
-      if (!incidentsMap[empId]) incidentsMap[empId] = [];
-      incidentsMap[empId].push(inc);
-    });
-  }
-
-  const advancesMap = {};
-  if (Array.isArray(advances)) {
-    advances.forEach((adv) => {
-      const empId = adv.employeeId;
-      if (!advancesMap[empId]) advancesMap[empId] = [];
-      advancesMap[empId].push(adv);
-    });
-  }
+  const { incidentsMap, advancesMap } = buildIncidentsAndAdvancesMaps(incidents, advances);
 
   const doc = new jsPDF({
     orientation: "landscape",
@@ -856,28 +696,8 @@ export const exportConsolidatedPayrollPdf = async ({
   const summaryStartY = (doc.lastAutoTable?.finalY || 28) + 5;
 
   // Calcular totales de líquido pagable por tipo de trabajador
-  const netByContractType = {
-    CONSULTOR: 0,
-    PROMOTOR: 0,
-    FISCAL: 0,
-  };
-
-  payrolls.forEach((p) => {
-    const rawType = (p.employeeType || "Fiscal").trim().toUpperCase();
-    const net = Number(p.netSalary || 0);
-    if (rawType.includes("CONSULT")) {
-      netByContractType.CONSULTOR += net;
-    } else if (rawType.includes("PROMOT")) {
-      netByContractType.PROMOTOR += net;
-    } else {
-      netByContractType.FISCAL += net;
-    }
-  });
-
-  const totalNet =
-    netByContractType.CONSULTOR +
-    netByContractType.PROMOTOR +
-    netByContractType.FISCAL;
+  const netByContractType = computeNetByContractType(payrolls);
+  const totalNet = netByContractType.total;
 
   // Tabla / Recuadro de Resumen de Líquido Pagable (a la derecha)
   const summaryWidth = 92;
@@ -905,15 +725,24 @@ export const exportConsolidatedPayrollPdf = async ({
     ],
     body: [
       [
-        { content: "FISCAL", styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text } },
+        {
+          content: formatContractSummaryLabel("FISCAL", netByContractType.counts.FISCAL),
+          styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text },
+        },
         { content: formatNetSalaryPdf(netByContractType.FISCAL), styles: { halign: "right", fontSize: 6.8, textColor: theme.text } },
       ],
       [
-        { content: "CONSULTOR", styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text } },
+        {
+          content: formatContractSummaryLabel("CONSULTOR", netByContractType.counts.CONSULTOR),
+          styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text },
+        },
         { content: formatNetSalaryPdf(netByContractType.CONSULTOR), styles: { halign: "right", fontSize: 6.8, textColor: theme.text } },
       ],
       [
-        { content: "PROMOTOR", styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text } },
+        {
+          content: formatContractSummaryLabel("PROMOTOR", netByContractType.counts.PROMOTOR),
+          styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text },
+        },
         { content: formatNetSalaryPdf(netByContractType.PROMOTOR), styles: { halign: "right", fontSize: 6.8, textColor: theme.text } },
       ],
       [
