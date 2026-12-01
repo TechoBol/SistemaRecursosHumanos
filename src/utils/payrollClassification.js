@@ -189,3 +189,221 @@ export const calculatePayrollTotals = (payrolls = []) =>
       netSalary: 0,
     }
   );
+
+{/** Filtros del personal para excel */}
+export const getCompanyKey = (companyName = "") => {
+  const name = companyName.toLowerCase();
+  if (name.includes("megadis")) return "MEGADIS";
+  if (name.includes("rhinocons")) return "RHINOCONS";
+  return "TECHOBOL";
+};
+
+export const getEmployeeFullName = (employee) => {
+  if (employee?.employeeLastNames) {
+    return `${employee.employeeLastNames} ${employee.employeeFirstNames || ""}`.trim();
+  }
+  return employee?.employeeName || "-";
+};
+
+export const sortEmployeesByName = (employees = []) =>
+  [...employees].sort((a, b) =>
+    getEmployeeFullName(a).localeCompare(getEmployeeFullName(b), "es", {
+      sensitivity: "base",
+    })
+  );
+
+const formatSlashDate = (dateVal) => {
+  if (!dateVal) return "";
+  const str = typeof dateVal === "string" ? dateVal.split("T")[0] : "";
+  const parts = str.split("-");
+  if (parts.length === 3) {
+    return `${parts[2].padStart(2, "0")}/${parts[1].padStart(2, "0")}/${parts[0]}`;
+  }
+  return str;
+};
+
+const formatObservationMoney = (amount) =>
+  new Intl.NumberFormat("es-BO", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(amount) || 0);
+
+/**
+ * Indexa incidencias y anticipos por employeeId para acceso O(1).
+ */
+export const buildIncidentsAndAdvancesMaps = (incidents = [], advances = []) => {
+  const incidentsMap = {};
+  if (Array.isArray(incidents)) {
+    incidents.forEach((inc) => {
+      const empId = inc.employeeId;
+      if (!incidentsMap[empId]) incidentsMap[empId] = [];
+      incidentsMap[empId].push(inc);
+    });
+  }
+
+  const advancesMap = {};
+  if (Array.isArray(advances)) {
+    advances.forEach((adv) => {
+      const empId = adv.employeeId;
+      if (!advancesMap[empId]) advancesMap[empId] = [];
+      advancesMap[empId].push(adv);
+    });
+  }
+
+  return { incidentsMap, advancesMap };
+};
+
+/**
+ * Construye el texto detallado de observaciones (faltas, permisos, anticipos).
+ */
+export const buildEmployeeObservations = (employeeId, incidentsMap, advancesMap) => {
+  const empIncidents = incidentsMap[employeeId] || [];
+  const empAdvances = advancesMap[employeeId] || [];
+  const lines = [];
+
+  empIncidents.forEach((inc) => {
+    const isAbsence =
+      inc.type === "absence" ||
+      inc.type === "ABSENCE" ||
+      String(inc.type).toLowerCase().includes("falta");
+    const isPermission =
+      inc.type === "permission" ||
+      inc.type === "PERMISSION" ||
+      String(inc.type).toLowerCase().includes("permiso");
+
+    if (isAbsence || isPermission) {
+      const label = isAbsence ? "Falta" : "Permiso";
+      const isHalf =
+        inc.duration === "halfDay" ||
+        inc.durationType === "HALF_DAY" ||
+        String(inc.duration).toLowerCase().includes("half");
+      const dayText = isHalf ? "0.5 dia" : "1 dia";
+      const dateFormatted = formatSlashDate(inc.date || inc.incidentDate);
+      lines.push(`${label} de ${dayText} en ${dateFormatted}`);
+    }
+  });
+
+  empAdvances.forEach((adv) => {
+    const isDebt =
+      adv.type === "debt" ||
+      adv.type === "DEBT" ||
+      String(adv.type).toLowerCase().includes("deuda");
+    const advConcept = isDebt ? "reposicion" : "adelanto";
+    const amountFormatted = formatObservationMoney(adv.amount);
+    const dateFormatted = formatSlashDate(adv.date || adv.advanceDate);
+    lines.push(`Anticipo (${advConcept}) Bs ${amountFormatted} en ${dateFormatted}`);
+  });
+
+  return lines.length > 0 ? lines.join("\n") : "-";
+};
+
+/**
+ * Agrupa y ordena la planilla consolidada por empresa fiscal (según empresa consolidada),
+ * categorías centrales fijas y sucursales alfabéticas, ordenando empleados por nombre.
+ */
+export const groupConsolidatedPayrolls = (payrolls = [], consolidatedCompanyName = "") => {
+  const consolidatedKey = getCompanyKey(consolidatedCompanyName);
+  const orderedFiscalKeys = getFiscalOrderForConsolidated(consolidatedKey);
+
+  const payrollsByFiscal = {};
+  payrolls.forEach((p) => {
+    const fiscalKey = getCompanyKey(p.contractCompanyName);
+    if (!payrollsByFiscal[fiscalKey]) {
+      payrollsByFiscal[fiscalKey] = [];
+    }
+    payrollsByFiscal[fiscalKey].push(p);
+  });
+
+  const existingFiscalKeys = Object.keys(payrollsByFiscal);
+  const keysToProcess = [
+    ...orderedFiscalKeys.filter((k) => existingFiscalKeys.includes(k)),
+    ...existingFiscalKeys.filter((k) => !orderedFiscalKeys.includes(k)),
+  ];
+
+  return keysToProcess
+    .filter((fiscalKey) => (payrollsByFiscal[fiscalKey] || []).length > 0)
+    .map((fiscalKey) => {
+      const fiscalPayrolls = payrollsByFiscal[fiscalKey];
+      const centralEmployees = [];
+      const branchEmployeesMap = {};
+
+      fiscalPayrolls.forEach((p) => {
+        const category = findJobCategory(p.contractJobTitleName);
+        if (category) {
+          centralEmployees.push({ payroll: p, category });
+        } else {
+          const branchKey = (p.branchName || "SIN SUCURSAL").trim();
+          if (!branchEmployeesMap[branchKey]) {
+            branchEmployeesMap[branchKey] = [];
+          }
+          branchEmployeesMap[branchKey].push(p);
+        }
+      });
+
+      const divisions = [];
+
+      CONSOLIDATED_JOB_CATEGORIES.forEach((cat) => {
+        const emps = centralEmployees
+          .filter((item) => item.category.key === cat.key)
+          .map((item) => item.payroll);
+        if (emps.length > 0) {
+          divisions.push({
+            title: cat.title || cat.name || "",
+            payrolls: sortEmployeesByName(emps),
+            totals: calculatePayrollTotals(emps),
+          });
+        }
+      });
+
+      const sortedBranchKeys = Object.keys(branchEmployeesMap).sort((a, b) =>
+        a.localeCompare(b, "es", { sensitivity: "base" })
+      );
+
+      sortedBranchKeys.forEach((branchName) => {
+        const emps = branchEmployeesMap[branchName];
+        divisions.push({
+          title: formatBranchTitle(branchName),
+          payrolls: sortEmployeesByName(emps),
+          totals: calculatePayrollTotals(emps),
+        });
+      });
+
+      return {
+        fiscalKey,
+        fiscalPayrolls,
+        divisions,
+        fiscalTotals: calculatePayrollTotals(fiscalPayrolls),
+      };
+    });
+};
+
+/**
+ * Calcula los totales de líquido pagable desglosados por tipo de contrato.
+ */
+export const computeNetByContractType = (payrolls = []) => {
+  const netByContractType = {
+    CONSULTOR: 0,
+    PROMOTOR: 0,
+    FISCAL: 0,
+  };
+
+  payrolls.forEach((p) => {
+    const rawType = (p.employeeType || "Fiscal").trim().toUpperCase();
+    const net = Number(p.netSalary || 0);
+    if (rawType.includes("CONSULT")) {
+      netByContractType.CONSULTOR += net;
+    } else if (rawType.includes("PROMOT")) {
+      netByContractType.PROMOTOR += net;
+    } else {
+      netByContractType.FISCAL += net;
+    }
+  });
+
+  return {
+    ...netByContractType,
+    total:
+      netByContractType.CONSULTOR +
+      netByContractType.PROMOTOR +
+      netByContractType.FISCAL,
+  };
+};

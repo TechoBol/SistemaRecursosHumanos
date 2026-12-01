@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Eye, ChevronRight, Calendar, FileDown } from "lucide-react";
+import { Search, Eye, ChevronRight, Calendar, FileDown, FileSpreadsheet } from "lucide-react";
 import DataTable from "../components/table/DataTable";
 import PayrollDetailModal from "../components/modals/PayrollDetailModal";
 import { useCompanies } from "../hooks/useCompanies";
@@ -9,6 +9,7 @@ import { useLoginStore } from "../components/store/loginStore";
 import { getAllAttendanceIncidentsApi } from "../services/AttendanceIncidentService";
 import { getAllEmployeeAdvancesApi } from "../services/EmployeeAdvanceService";
 import { exportConsolidatedPayrollPdf } from "../utils/consolidatedPayrollPdfGenerator";
+import { exportConsolidatedPayrollExcel } from "../utils/consolidatedPayrollExcelGenerator";
 import { errorToast, successToast } from "../services/toasts";
 import {
   ActionSecondaryButton,
@@ -84,6 +85,7 @@ const PayrollConsolidation = () => {
   const [selectedPayrollForCalculation, setSelectedPayrollForCalculation] = useState(null);
   const [isCalculationModalOpen, setIsCalculationModalOpen] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [isGeneratingExcel, setIsGeneratingExcel] = useState(false);
 
   // Anios disponibles
   const availableYears = useMemo(() => {
@@ -181,6 +183,24 @@ const PayrollConsolidation = () => {
     );
   }, [filteredRows]);
 
+  const fetchPeriodIncidentsAndAdvances = async () => {
+    let incidents = [];
+    let advances = [];
+    if (token) {
+      try {
+        const [incRes, advRes] = await Promise.all([
+          getAllAttendanceIncidentsApi(token, { year: selectedYear, month: selectedMonth }),
+          getAllEmployeeAdvancesApi(token, { year: selectedYear, month: selectedMonth }),
+        ]);
+        if (Array.isArray(incRes)) incidents = incRes;
+        if (Array.isArray(advRes)) advances = advRes;
+      } catch (fetchErr) {
+        console.warn("No se pudieron cargar detalles de incidencias/anticipos:", fetchErr);
+      }
+    }
+    return { incidents, advances };
+  };
+
   const handleExportPdf = async () => {
     if (!filteredRows || filteredRows.length === 0) {
       errorToast("No hay registros en la planilla para generar el PDF.");
@@ -189,22 +209,7 @@ const PayrollConsolidation = () => {
 
     try {
       setIsGeneratingPdf(true);
-
-      // Cargar incidencias y anticipos del periodo seleccionado para el resumen en el PDF
-      let incidents = [];
-      let advances = [];
-      if (token) {
-        try {
-          const [incRes, advRes] = await Promise.all([
-            getAllAttendanceIncidentsApi(token, { year: selectedYear, month: selectedMonth }),
-            getAllEmployeeAdvancesApi(token, { year: selectedYear, month: selectedMonth }),
-          ]);
-          if (Array.isArray(incRes)) incidents = incRes;
-          if (Array.isArray(advRes)) advances = advRes;
-        } catch (fetchErr) {
-          console.warn("No se pudieron cargar detalles de incidencias/anticipos:", fetchErr);
-        }
-      }
+      const { incidents, advances } = await fetchPeriodIncidentsAndAdvances();
 
       setTimeout(async () => {
         try {
@@ -228,6 +233,34 @@ const PayrollConsolidation = () => {
     } catch (err) {
       console.error("Error:", err);
       setIsGeneratingPdf(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (!filteredRows || filteredRows.length === 0) {
+      errorToast("No hay registros en la planilla para generar el Excel.");
+      return;
+    }
+
+    try {
+      setIsGeneratingExcel(true);
+      const { incidents, advances } = await fetchPeriodIncidentsAndAdvances();
+
+      await exportConsolidatedPayrollExcel({
+        payrolls: filteredRows,
+        company: activeCompany,
+        periodMonth: selectedMonth,
+        periodYear: selectedYear,
+        totals,
+        incidents,
+        advances,
+      });
+      successToast("Excel generado exitosamente.");
+    } catch (err) {
+      console.error("Error al generar el Excel de planilla:", err);
+      errorToast("Ocurrió un error al generar el documento Excel.");
+    } finally {
+      setIsGeneratingExcel(false);
     }
   };
 
@@ -480,24 +513,45 @@ const PayrollConsolidation = () => {
             ))}
           </ChipFilters>
 
-          <ActionSecondaryButton
-            type="button"
-            onClick={handleExportPdf}
-            disabled={isLoading || isGeneratingPdf || !filteredRows || filteredRows.length === 0}
-            title="Descargar Planilla en formato PDF"
-          >
-            {isGeneratingPdf ? (
-              <>
-                <LoadingSpinner />
-                <span>Generando PDF...</span>
-              </>
-            ) : (
-              <>
-                <FileDown size={18} />
-                <span>Exportar Planilla</span>
-              </>
-            )}
-          </ActionSecondaryButton>
+          <ChipFilters>
+            <ActionSecondaryButton
+              type="button"
+              onClick={handleExportExcel}
+              disabled={isLoading || isGeneratingExcel || isGeneratingPdf || !filteredRows || filteredRows.length === 0}
+              title="Descargar Planilla en formato Excel"
+            >
+              {isGeneratingExcel ? (
+                <>
+                  <LoadingSpinner />
+                  <span>Generando Excel...</span>
+                </>
+              ) : (
+                <>
+                  <FileSpreadsheet size={18} />
+                  <span>Exportar Excel</span>
+                </>
+              )}
+            </ActionSecondaryButton>
+
+            <ActionSecondaryButton
+              type="button"
+              onClick={handleExportPdf}
+              disabled={isLoading || isGeneratingPdf || isGeneratingExcel || !filteredRows || filteredRows.length === 0}
+              title="Descargar Planilla en formato PDF"
+            >
+              {isGeneratingPdf ? (
+                <>
+                  <LoadingSpinner />
+                  <span>Generando PDF...</span>
+                </>
+              ) : (
+                <>
+                  <FileDown size={18} />
+                  <span>Exportar PDF</span>
+                </>
+              )}
+            </ActionSecondaryButton>
+          </ChipFilters>
         </FiltersWrapper>
 
         <DataTable

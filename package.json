@@ -30,6 +30,7 @@
     "@types/styled-components": "^5.1.36",
     "browser-image-compression": "^2.0.2",
     "dayjs": "^1.11.20",
+    "exceljs": "^4.4.0",
     "html5-qrcode": "^2.3.8",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.7",
