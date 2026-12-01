@@ -62,10 +62,31 @@ const getIncidentInfo = (type) => {
 };
 
 // =============== CÁLCULO DEL BONO DE ANTIGÜEDAD ===============
-const getSeniorityDetails = (payroll) => {
+const parseLocalDate = (dateStr) => {
+  if (!dateStr) return null;
+  const [y, m, d] = String(dateStr).split("T")[0].split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+};
+
+const getPayrollDayForModal = (date) => {
+  const day = date.getDate();
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  if (lastDay < 30 && day === lastDay) {
+    return 30;
+  }
+  return Math.min(day, 30);
+};
+
+const getSeniorityDetails = (payroll, referenceDate = new Date()) => {
   if (!payroll) return null;
 
-  const totalWorkedDays = Number(payroll.workedDays ?? 30);
+  const hasValidWorkedDays =
+    payroll.workedDays !== null &&
+    payroll.workedDays !== undefined &&
+    !Number.isNaN(Number(payroll.workedDays));
+  const totalWorkedDays = hasValidWorkedDays ? Math.max(0, Number(payroll.workedDays)) : 30;
+  const computableDays = Math.min(totalWorkedDays, 30);
 
   if (payroll.employeeType === "Consultor" || payroll.employeeType === "Promotor") {
     return {
@@ -73,45 +94,126 @@ const getSeniorityDetails = (payroll) => {
       milestoneLabel: "Cumple 2 años:",
       milestoneDate: "-",
       percentage: "0%",
-      daysWithoutBonus: totalWorkedDays,
-      daysWithBonus: 0,
+      daysWithoutBonus: hasValidWorkedDays ? computableDays : "-",
+      daysWithBonus: hasValidWorkedDays ? 0 : "-",
       calculatedBonus: 0,
       isConsultant: true,
     };
   }
 
-  if (!payroll.hireDate) {
+  const hireDate = parseLocalDate(payroll.hireDate);
+  const currentYear = Number(payroll.year);
+  const currentMonth = Number(payroll.month);
+
+  if (!hireDate || !currentYear || !currentMonth || !hasValidWorkedDays) {
     return {
-      hireDateFormatted: "-",
+      hireDateFormatted: hireDate ? formatDate(payroll.hireDate) : "-",
       milestoneLabel: "Cumple 2 años:",
       milestoneDate: "-",
       percentage: "0%",
-      daysWithoutBonus: totalWorkedDays,
-      daysWithBonus: 0,
+      daysWithoutBonus: "-",
+      daysWithBonus: "-",
       calculatedBonus: payroll.seniorityBonus ?? 0,
     };
   }
-
-  const [hYear, hMonth, hDay] = String(payroll.hireDate).split("T")[0].split("-").map(Number);
-  const hireDateFormatted = `${String(hDay).padStart(2, "0")}/` + `${String(hMonth).padStart(2, "0")}/${hYear}`;
-  const currentYear = Number(payroll.year);
-  const currentMonth = Number(payroll.month);
-  const anniversary2 = new Date(hYear + 2, hMonth - 1, hDay);
-  const anniversary5 = new Date(hYear + 5, hMonth - 1, hDay);
 
   const formatD = (d) =>
     `${String(d.getDate()).padStart(2, "0")}/` +
     `${String(d.getMonth() + 1).padStart(2, "0")}/` +
     `${d.getFullYear()}`;
 
-  const monthEnd = new Date(currentYear, currentMonth, 0);
+  const hireDateFormatted = formatD(hireDate);
+  const anniversary2 = new Date(hireDate.getFullYear() + 2, hireDate.getMonth(), hireDate.getDate());
+  const anniversary5 = new Date(hireDate.getFullYear() + 5, hireDate.getMonth(), hireDate.getDate());
 
-  // Cumple 2 años durante este período
-  if (anniversary2.getFullYear() === currentYear && anniversary2.getMonth() === currentMonth - 1) {
-    const annDay = anniversary2.getDate();
-    const daysWithoutBonus = Math.min(annDay, totalWorkedDays);
-    const daysWithBonus = Math.max(0, totalWorkedDays - daysWithoutBonus);
+  // La nueva regla (incluye el día del aniversario y tope día 30) rige desde noviembre de 2026
+  const usesNewRule =
+    currentYear > 2026 || (currentYear === 2026 && currentMonth >= 11);
+
+  const periodEnd = new Date(currentYear, currentMonth, 0);
+  const todayNorm = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const evalDate = todayNorm > periodEnd ? periodEnd : todayNorm;
+
+  const endDate = parseLocalDate(payroll.endDate);
+  const endedBeforePeriod =
+    endDate &&
+    (endDate.getFullYear() < currentYear ||
+      (endDate.getFullYear() === currentYear && endDate.getMonth() < currentMonth - 1));
+
+  if (endedBeforePeriod || computableDays === 0) {
     return {
+      hireDateFormatted,
+      milestoneLabel: "Cumple 2 años:",
+      milestoneDate: formatD(anniversary2),
+      percentage: "0%",
+      daysWithoutBonus: computableDays,
+      daysWithBonus: 0,
+      calculatedBonus: payroll.seniorityBonus ?? 0,
+    };
+  }
+
+  let effectiveDate = endDate && endDate < evalDate ? endDate : evalDate;
+  const isClosed = ["CLOSED", "PAID", "APPROVED"].includes(payroll.status);
+  if (isClosed && computableDays < getPayrollDayForModal(effectiveDate)) {
+    effectiveDate = new Date(
+      currentYear,
+      currentMonth - 1,
+      Math.min(computableDays, periodEnd.getDate())
+    );
+  }
+
+  const baseSalary = Number(payroll.baseSalary) || 0;
+  const storedBonus = payroll.seniorityBonus != null ? Number(payroll.seniorityBonus) : null;
+
+  // Si un registro histórico cerrado (sep/oct 2026) no coincide con el monto esperado, evitar mostrar días inexactos
+  const validateHistoricalDays = (expectedHistoricalBonus, result) => {
+    if (
+      !usesNewRule &&
+      isClosed &&
+      baseSalary > 0 &&
+      storedBonus !== null &&
+      Math.abs(storedBonus - expectedHistoricalBonus) > 0.05
+    ) {
+      return {
+        ...result,
+        daysWithoutBonus: "-",
+        daysWithBonus: "-",
+      };
+    }
+    return result;
+  };
+
+  // Aún no cumple 2 años en la fecha efectiva de evaluación
+  if (effectiveDate < anniversary2) {
+    return validateHistoricalDays(0, {
+      hireDateFormatted,
+      milestoneLabel: "Cumple 2 años:",
+      milestoneDate: formatD(anniversary2),
+      percentage: "0%",
+      daysWithoutBonus: computableDays,
+      daysWithBonus: 0,
+      calculatedBonus: payroll.seniorityBonus ?? 0,
+    });
+  }
+
+  // Cumple 2 años durante este período (0% -> 5%)
+  if (anniversary2.getFullYear() === currentYear && anniversary2.getMonth() === currentMonth - 1) {
+    let daysWithBonus;
+    if (usesNewRule) {
+      const endDay = Math.min(getPayrollDayForModal(effectiveDate), computableDays);
+      const startDay = Math.min(anniversary2.getDate(), 30);
+      daysWithBonus = Math.max(0, Math.min(endDay - startDay + 1, computableDays));
+    } else {
+      daysWithBonus = Math.max(
+        0,
+        Math.min(effectiveDate.getDate() - anniversary2.getDate(), computableDays)
+      );
+    }
+    const daysWithoutBonus = Math.max(0, computableDays - daysWithBonus);
+    const fullBonus5 = baseSalary * 0.05 * 3;
+    const expectedHistorical = Number(((fullBonus5 / 30) * daysWithBonus).toFixed(2));
+
+    return validateHistoricalDays(expectedHistorical, {
       hireDateFormatted,
       milestoneLabel: "Cumple 2 años:",
       milestoneDate: formatD(anniversary2),
@@ -119,15 +221,47 @@ const getSeniorityDetails = (payroll) => {
       daysWithoutBonus,
       daysWithBonus,
       calculatedBonus: payroll.seniorityBonus ?? 0,
-    };
+    });
   }
 
-  // Cumple 5 años durante este período
+  // Entre 2 y 5 años en la fecha efectiva de evaluación
+  if (effectiveDate < anniversary5) {
+    const fullBonus5 = baseSalary * 0.05 * 3;
+    const expectedDays = usesNewRule ? computableDays : Math.min(getPayrollDayForModal(effectiveDate), computableDays);
+    const expectedHistorical = Number(((fullBonus5 / 30) * expectedDays).toFixed(2));
+
+    return validateHistoricalDays(expectedHistorical, {
+      hireDateFormatted,
+      milestoneLabel: "Cumple 5 años:",
+      milestoneDate: formatD(anniversary5),
+      percentage: "5%",
+      daysWithoutBonus: 0,
+      daysWithBonus: computableDays,
+      calculatedBonus: payroll.seniorityBonus ?? 0,
+    });
+  }
+
+  // Cumple 5 años durante este período (5% -> 11%)
   if (anniversary5.getFullYear() === currentYear && anniversary5.getMonth() === currentMonth - 1) {
-    const annDay = anniversary5.getDate();
-    const daysAt5 = Math.min(annDay, totalWorkedDays);
-    const daysAt11 = Math.max(0, totalWorkedDays - daysAt5);
-    return {
+    let daysAt11;
+    if (usesNewRule) {
+      const totalPayrollDays = Math.min(getPayrollDayForModal(effectiveDate), computableDays);
+      const startDay = Math.min(anniversary5.getDate(), 30);
+      daysAt11 = Math.max(0, Math.min(totalPayrollDays - startDay + 1, computableDays));
+    } else {
+      daysAt11 = Math.max(
+        0,
+        Math.min(effectiveDate.getDate() - anniversary5.getDate(), computableDays)
+      );
+    }
+    const daysAt5 = Math.max(0, computableDays - daysAt11);
+    const fullBonus5 = baseSalary * 0.05 * 3;
+    const fullBonus11 = baseSalary * 0.11 * 3;
+    const expectedHistorical = Number(
+      ((fullBonus5 / 30) * daysAt5 + (fullBonus11 / 30) * daysAt11).toFixed(2)
+    );
+
+    return validateHistoricalDays(expectedHistorical, {
       hireDateFormatted,
       milestoneLabel: "Cumple 5 años:",
       milestoneDate: formatD(anniversary5),
@@ -139,45 +273,23 @@ const getSeniorityDetails = (payroll) => {
         without: "Días al 5%:",
         with: "Días al 11%:",
       },
-    };
-  }
-
-  // Aún no cumple 2 años
-  if (monthEnd < anniversary2) {
-    return {
-      hireDateFormatted,
-      milestoneLabel: "Cumple 2 años:",
-      milestoneDate: formatD(anniversary2),
-      percentage: "0%",
-      daysWithoutBonus: totalWorkedDays,
-      daysWithBonus: 0,
-      calculatedBonus: payroll.seniorityBonus ?? 0,
-    };
-  }
-
-  // Entre 2 y 5 años
-  if (monthEnd < anniversary5) {
-    return {
-      hireDateFormatted,
-      milestoneLabel: "Cumple 5 años:",
-      milestoneDate: formatD(anniversary5),
-      percentage: "5%",
-      daysWithoutBonus: 0,
-      daysWithBonus: totalWorkedDays,
-      calculatedBonus: payroll.seniorityBonus ?? 0,
-    };
+    });
   }
 
   // 5 años o más
-  return {
+  const fullBonus11 = baseSalary * 0.11 * 3;
+  const expectedDays = usesNewRule ? computableDays : Math.min(getPayrollDayForModal(effectiveDate), computableDays);
+  const expectedHistorical = Number(((fullBonus11 / 30) * expectedDays).toFixed(2));
+
+  return validateHistoricalDays(expectedHistorical, {
     hireDateFormatted,
     milestoneLabel: "Cumplió 5 años:",
     milestoneDate: formatD(anniversary5),
     percentage: "11%",
     daysWithoutBonus: 0,
-    daysWithBonus: totalWorkedDays,
+    daysWithBonus: computableDays,
     calculatedBonus: payroll.seniorityBonus ?? 0,
-  };
+  });
 };
 
 // =============== COMPONENTE PRINCIPAL ===============
