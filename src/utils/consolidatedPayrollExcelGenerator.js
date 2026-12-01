@@ -16,6 +16,7 @@ import {
   buildEmployeeObservations,
   groupConsolidatedPayrolls,
   computeNetByContractType,
+  formatContractSummaryLabel,
 } from "./payrollClassification";
 
 const COMPANY_LOCATION = "Cochabamba - Bolivia";
@@ -570,9 +571,24 @@ export const exportConsolidatedPayrollExcel = async ({
   const summaryStartRowNum = worksheet.rowCount + 1;
   const summaryRowsData = [
     { label: "RESUMEN DE LÍQUIDO PAGABLE", value: null, isHeader: true },
-    { label: "FISCAL", value: netByContractType.FISCAL, isHeader: false, isTotal: false },
-    { label: "CONSULTOR", value: netByContractType.CONSULTOR, isHeader: false, isTotal: false },
-    { label: "PROMOTOR", value: netByContractType.PROMOTOR, isHeader: false, isTotal: false },
+    {
+      label: formatContractSummaryLabel("FISCAL", netByContractType.counts.FISCAL),
+      value: netByContractType.FISCAL,
+      isHeader: false,
+      isTotal: false,
+    },
+    {
+      label: formatContractSummaryLabel("CONSULTOR", netByContractType.counts.CONSULTOR),
+      value: netByContractType.CONSULTOR,
+      isHeader: false,
+      isTotal: false,
+    },
+    {
+      label: formatContractSummaryLabel("PROMOTOR", netByContractType.counts.PROMOTOR),
+      value: netByContractType.PROMOTOR,
+      isHeader: false,
+      isTotal: false,
+    },
     { label: "TOTAL LÍQUIDO PAGABLE", value: netByContractType.total, isHeader: false, isTotal: true },
   ];
 

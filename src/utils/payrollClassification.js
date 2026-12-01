@@ -378,10 +378,15 @@ export const groupConsolidatedPayrolls = (payrolls = [], consolidatedCompanyName
 };
 
 /**
- * Calcula los totales de líquido pagable desglosados por tipo de contrato.
+ * Calcula los totales de líquido pagable y cantidad de personas desglosados por tipo de contrato.
  */
 export const computeNetByContractType = (payrolls = []) => {
   const netByContractType = {
+    CONSULTOR: 0,
+    PROMOTOR: 0,
+    FISCAL: 0,
+  };
+  const countByContractType = {
     CONSULTOR: 0,
     PROMOTOR: 0,
     FISCAL: 0,
@@ -392,18 +397,26 @@ export const computeNetByContractType = (payrolls = []) => {
     const net = Number(p.netSalary || 0);
     if (rawType.includes("CONSULT")) {
       netByContractType.CONSULTOR += net;
+      countByContractType.CONSULTOR += 1;
     } else if (rawType.includes("PROMOT")) {
       netByContractType.PROMOTOR += net;
+      countByContractType.PROMOTOR += 1;
     } else {
       netByContractType.FISCAL += net;
+      countByContractType.FISCAL += 1;
     }
   });
 
   return {
     ...netByContractType,
+    counts: countByContractType,
+    totalCount: payrolls.length,
     total:
       netByContractType.CONSULTOR +
       netByContractType.PROMOTOR +
       netByContractType.FISCAL,
   };
 };
+
+export const formatContractSummaryLabel = (label, count = 0) =>
+  `${label} (${count} ${count === 1 ? "persona" : "personas"})`;

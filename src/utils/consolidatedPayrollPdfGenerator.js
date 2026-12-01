@@ -19,6 +19,7 @@ import {
   buildEmployeeObservations,
   groupConsolidatedPayrolls,
   computeNetByContractType,
+  formatContractSummaryLabel,
 } from "./payrollClassification";
 
 const COMPANY_LOCATION = "Cochabamba - Bolivia";
@@ -724,15 +725,24 @@ export const exportConsolidatedPayrollPdf = async ({
     ],
     body: [
       [
-        { content: "FISCAL", styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text } },
+        {
+          content: formatContractSummaryLabel("FISCAL", netByContractType.counts.FISCAL),
+          styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text },
+        },
         { content: formatNetSalaryPdf(netByContractType.FISCAL), styles: { halign: "right", fontSize: 6.8, textColor: theme.text } },
       ],
       [
-        { content: "CONSULTOR", styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text } },
+        {
+          content: formatContractSummaryLabel("CONSULTOR", netByContractType.counts.CONSULTOR),
+          styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text },
+        },
         { content: formatNetSalaryPdf(netByContractType.CONSULTOR), styles: { halign: "right", fontSize: 6.8, textColor: theme.text } },
       ],
       [
-        { content: "PROMOTOR", styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text } },
+        {
+          content: formatContractSummaryLabel("PROMOTOR", netByContractType.counts.PROMOTOR),
+          styles: { halign: "left", fontSize: 6.8, fontStyle: "bold", textColor: theme.text },
+        },
         { content: formatNetSalaryPdf(netByContractType.PROMOTOR), styles: { halign: "right", fontSize: 6.8, textColor: theme.text } },
       ],
       [
