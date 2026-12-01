@@ -3,6 +3,7 @@ import { X, Gift } from "lucide-react";
 import { useLoginStore } from "../store/loginStore";
 import { getAttendanceIncidentsApi } from "../../services/AttendanceIncidentService";
 import { getEmployeeAdvancesApi } from "../../services/EmployeeAdvanceService";
+import { isDateWithinPayrollContract } from "../../utils/payrollClassification";
 import {
   ModalOverlay,
   ModalContainer,
@@ -161,23 +162,19 @@ const PayrollDetailModal = ({ isOpen, payroll = null, onClose }) => {
     };
   }, [isOpen, payroll?.employeeId, token]);
 
-  // =============== FILTRADO POR PERÍODO ===============
+  // =============== FILTRADO POR PERÍODO Y CONTRATO ===============
   const periodIncidents = useMemo(() => {
     if (!payroll || !incidents.length) return [];
-    return incidents.filter((inc) => {
-      if (!inc.date) return false;
-      const [y, m] = inc.date.split("T")[0].split("-").map(Number);
-      return (y === Number(payroll.year) && m === Number(payroll.month));
-    });
+    return incidents.filter((inc) =>
+      isDateWithinPayrollContract(inc.date || inc.incidentDate, payroll)
+    );
   }, [incidents, payroll]);
 
   const periodAdvances = useMemo(() => {
     if (!payroll || !advances.length) return [];
-    return advances.filter((adv) => {
-      if (!adv.date) return false;
-      const [y, m] = adv.date.split("T")[0].split("-").map(Number);
-      return (y === Number(payroll.year) && m === Number(payroll.month));
-    });
+    return advances.filter((adv) =>
+      isDateWithinPayrollContract(adv.date || adv.advanceDate, payroll)
+    );
   }, [advances, payroll]);
 
   const seniorityDetails = useMemo(
