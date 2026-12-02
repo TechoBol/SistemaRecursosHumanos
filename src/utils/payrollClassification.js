@@ -68,9 +68,10 @@ export const CONSOLIDATED_JOB_CATEGORIES = [
     title: "CENTRAL TECNICOS",
     jobs: [
       /*"AUXILIAR DE ALMACEN",
-      "AUXILIAR DE MANTENIMIENTO",
+      "AUXILIAR DE MANTENIMIENTO", xxxxxx
       "AUXILIAR DE MANTENIMIENTO DE INFRAESTRUCTURA Y MAQUINARIA",
       "AUXILIAR DE OPERACIONES",*/ // esto va en SUCURSALES
+      "AUXILIAR DE MANTENIMIENTO",
       "AUXILIAR DE SISTEMAS",
       "ENCARGADO DE SISTEMAS",
       "TECNICO DE ACTIVOS FIJOS",
@@ -98,6 +99,7 @@ export const normalizeJobTitle = (title = "") =>
   (title || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
     .trim()
     .toUpperCase();
 
@@ -378,7 +380,7 @@ export const groupConsolidatedPayrolls = (payrolls = [], consolidatedCompanyName
       const branchEmployeesMap = {};
 
       fiscalPayrolls.forEach((p) => {
-        const category = findJobCategory(p.contractJobTitleName);
+        const category = findJobCategory(p.jobTitleName);
         if (category) {
           centralEmployees.push({ payroll: p, category });
         } else {
