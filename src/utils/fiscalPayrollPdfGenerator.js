@@ -12,6 +12,108 @@ import {
   getFormattedUpdateTimestamp,
 } from "../components/ui/PayrollPDF.styles";
 
+const LEGAL_REPRESENTATIVE = {
+  name: "RAMIRO LIMA HUARACHI",
+  documentNumber: "3538458 OR",
+  address: "Calle Barcelona s/n V. Pagador - Cochabamba",
+};
+
+/**
+ * Dibuja el bloque de firma del empleador o representante legal debajo de cada planilla por ciudad.
+ */
+const drawLegalRepresentativeSignature = (doc, theme) => {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const footerSafeBottom = pageHeight - 18;
+
+  const signatureOffset = 20;
+  const blockHeight = signatureOffset + 15.5;
+
+  let finalY = doc.lastAutoTable?.finalY ?? 40;
+
+  if (finalY + blockHeight > footerSafeBottom) {
+    doc.addPage();
+    finalY = 20;
+  }
+
+  const lineY = finalY + signatureOffset;
+  const col1W = 96;
+  const col2W = 78;
+  const col3W = 78;
+  const totalW = col1W + col2W + col3W;
+  const startX = (pageWidth - totalW) / 2;
+
+  const cols = [
+    {
+      x: startX,
+      w: col1W,
+      lineW: 82,
+      value: LEGAL_REPRESENTATIVE.name,
+      label: "NOMBRE DEL EMPLEADOR O REPRESENTANTE LEGAL",
+    },
+    {
+      x: startX + col1W,
+      w: col2W,
+      lineW: 62,
+      value: LEGAL_REPRESENTATIVE.documentNumber,
+      label: "N° DE DOCUMENTO DE IDENTIDAD",
+    },
+    {
+      x: startX + col1W + col2W,
+      w: col3W,
+      lineW: 66,
+      value: "",
+      label: "FIRMA",
+    },
+  ];
+
+  cols.forEach((col, idx) => {
+    const centerX = col.x + col.w / 2;
+    const hLineStart = centerX - col.lineW / 2;
+    const hLineEnd = centerX + col.lineW / 2;
+
+    if (col.value) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(...theme.primaryDark);
+      doc.text(col.value, centerX, lineY - 2.0, { align: "center" });
+    }
+
+    doc.setDrawColor(...theme.primaryDark);
+    doc.setLineWidth(0.3);
+    doc.line(hLineStart, lineY, hLineEnd, lineY);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.8);
+    doc.setTextColor(...theme.primaryDark);
+    doc.text(col.label, centerX, lineY + 4.2, { align: "center" });
+
+    if (idx < cols.length - 1) {
+      const dividerX = col.x + col.w;
+      doc.setDrawColor(...theme.border);
+      doc.setLineWidth(0.25);
+      doc.line(dividerX, lineY - 7.5, dividerX, lineY + 6.8);
+    }
+  });
+
+  const addrLabel = "Dirección del representante legal: ";
+  const addrValue = LEGAL_REPRESENTATIVE.address;
+  const addrY = lineY + 12.2;
+
+  doc.setFontSize(7.5);
+  doc.setFont("helvetica", "bold");
+  const labelW = doc.getTextWidth(addrLabel);
+  doc.setFont("helvetica", "normal");
+  const valueW = doc.getTextWidth(addrValue);
+  const addrStartX = (pageWidth - (labelW + valueW)) / 2;
+
+  doc.setTextColor(...theme.primaryDark);
+  doc.setFont("helvetica", "bold");
+  doc.text(addrLabel, addrStartX, addrY);
+  doc.setFont("helvetica", "normal");
+  doc.text(addrValue, addrStartX + labelW, addrY);
+};
+
 const COMPANY_LOCATION = "Cochabamba - Bolivia";
 
 const COMPANY_LOGOS = {
@@ -853,6 +955,8 @@ export const exportFiscalPayrollPdf = async ({
       body,
       ...autoTableConfig,
     });
+
+    drawLegalRepresentativeSignature(doc, theme);
   }
 
   // Footer en todas las páginas
