@@ -42,6 +42,7 @@ import { useJobTitles } from "../hooks/useJobTitles";
 import { useCities } from "../hooks/useCities";
 import { usePermissions } from "../hooks/usePermissions";
 import { successToast } from "../services/toasts";
+import { escapeHtml } from "../utils/escapeHtml";
 
 const Employees = () => {
   const navigate = useNavigate();
@@ -79,7 +80,7 @@ const Employees = () => {
   };
 
   const handleDeleteEmployee = async (employee) => {
-    const fullName = `${employee.firstNames} ${employee.lastNames}`.trim();
+    const fullName = escapeHtml(`${employee.firstNames} ${employee.lastNames}`.trim());
 
     const result = await Swal.fire({
       title: "¿Eliminar empleado?",

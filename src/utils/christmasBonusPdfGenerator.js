@@ -334,6 +334,10 @@ const buildChristmasBonusTableRow = (employee, index, theme) => {
         textColor: theme.primaryDark,
       },
     },
+    {
+      content: "",
+      styles: { minCellHeight: 10 },
+    },
   ];
 };
 
@@ -386,6 +390,10 @@ const buildChristmasBonusTotalsRow = (
     {
       content: formatNetSalaryPdf(totals.christmasBonusAmount),
       styles: netSalaryStyle,
+    },
+    {
+      content: "",
+      styles: { fillColor: theme.totalsBg },
     },
   ];
 };
@@ -447,6 +455,10 @@ const buildChristmasBonusTableHeader = () => {
       },
       {
         content: "TOTAL\nAGUINALDO",
+        styles: { halign: "center", valign: "middle" },
+      },
+      {
+        content: "FIRMA",
         styles: { halign: "center", valign: "middle" },
       },
     ],
@@ -589,22 +601,23 @@ export const exportChristmasBonusPdf = async ({
       fillColor: [253, 254, 255],
     },
 
-    // 14 columnas sumando exactamente 335.6 mm (márgenes exactos de 10 mm a cada lado en hoja Legal de 355.6 mm)
+    // 15 columnas sumando exactamente 335.6 mm (márgenes exactos de 10 mm a cada lado en hoja Legal de 355.6 mm)
     columnStyles: {
       0: { cellWidth: 9.0, halign: "center" },    // N°
       1: { cellWidth: 46.0, halign: "left" },     // APELLIDOS Y NOMBRES
-      2: { cellWidth: 22.0, halign: "center" },   // CI
-      3: { cellWidth: 21.0, halign: "center" },   // NACIONALIDAD
-      4: { cellWidth: 19.5, halign: "center" },   // FECHA DE NACIMIENTO
-      5: { cellWidth: 14.5, halign: "center" },   // SEXO F/M
-      6: { cellWidth: 35.0, halign: "left" },     // CARGO
+      2: { cellWidth: 18.0, halign: "center" },   // CI
+      3: { cellWidth: 22.0, halign: "center" },   // NACIONALIDAD
+      4: { cellWidth: 18.0, halign: "center" },   // FECHA DE NACIMIENTO
+      5: { cellWidth: 10.0, halign: "center" },   // SEXO F/M
+      6: { cellWidth: 38.0, halign: "left" },     // CARGO
       7: { cellWidth: 18.0, halign: "center" },   // FECHA DE INGRESO
-      8: { cellWidth: 23.0, halign: "right" },    // PROM. HABER BÁSICO
-      9: { cellWidth: 24.5, halign: "right" },    // PROM. BONO ANTIGÜEDAD
-      10: { cellWidth: 22.0, halign: "right" },   // PROM. OTROS BONOS
-      11: { cellWidth: 24.5, halign: "right", fontStyle: "bold" }, // PROM. TOTAL GANADO
-      12: { cellWidth: 26.6, halign: "center" },  // MESES Y DÍAS TRABAJADOS
-      13: { cellWidth: 30.0, halign: "right", fontStyle: "bold" }, // TOTAL AGUINALDO
+      8: { cellWidth: 20.0, halign: "right" },    // PROM. HABER BÁSICO
+      9: { cellWidth: 19.5, halign: "right" },    // PROM. BONO ANTIGÜEDAD
+      10: { cellWidth: 20.0, halign: "right" },   // PROM. OTROS BONOS
+      11: { cellWidth: 22.5, halign: "right", fontStyle: "bold" }, // PROM. TOTAL GANADO
+      12: { cellWidth: 21.6, halign: "center" },  // MESES Y DÍAS TRABAJADOS
+      13: { cellWidth: 27.0, halign: "right", fontStyle: "bold" }, // TOTAL AGUINALDO
+      14: { cellWidth: 26.0, halign: "center" },  // FIRMA
     },
 
     didParseCell: (data) => {

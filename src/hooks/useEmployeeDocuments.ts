@@ -4,8 +4,12 @@ import {
   getEmployeeDocumentsApi,
   createEmployeeDocumentApi,
   deleteEmployeeDocumentApi,
+  uploadEmployeeDocumentFileApi,
+  getEmployeeDocumentUrlApi,
 } from "../services/EmployeeDocumentService";
-import { useAmazonS3 } from "./useAmazonS3";
+
+// Debe coincidir con los tipos que acepta el backend (presign-upload).
+const ALLOWED_CONTENT_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
 
 type DocumentType =
   | "RESUME"
@@ -13,11 +17,10 @@ type DocumentType =
   | "CERTIFICATE"
   | "OTHER";
 
-export const useEmployeeDocuments = (employeeId: number, employeeCi?: string) => {
+export const useEmployeeDocuments = (employeeId: number) => {
   const { token, isLoggedIn } = useLoginStore();
   const [documents, setDocuments] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const { uploadEmployeeDocument, getFileUrl } = useAmazonS3();
 
   const fetchDocuments = useCallback(async () => {
     if (!isLoggedIn || !token || !employeeId) return;
@@ -36,29 +39,9 @@ export const useEmployeeDocuments = (employeeId: number, employeeCi?: string) =>
     }
   }, [token, isLoggedIn, employeeId]);
 
-  const validateFile = (file: File, documentType: DocumentType) => {
-    const isPdf = file.type === "application/pdf";
-    const isImage = file.type.startsWith("image/");
-
-    if (!isPdf && !isImage) {
-      throw new Error("El archivo debe ser un PDF o una imagen.");
-    }
-  };
-
-  const getFolderByDocumentType = (
-    documentType: DocumentType
-  ): "CV" | "CI" | "CROQUIS" | "GARANTIA" => {
-    switch (documentType) {
-      case "RESUME":
-        return "CV";
-      case "IDENTITY_DOCUMENT":
-        return "CI";
-      case "CERTIFICATE":
-        return "CROQUIS";
-      case "OTHER":
-        return "GARANTIA";
-      default:
-        throw new Error("Tipo de documento no válido.");
+  const validateFile = (file: File) => {
+    if (!ALLOWED_CONTENT_TYPES.includes(file.type)) {
+      throw new Error("El archivo debe ser un PDF o una imagen PNG, JPG o WEBP.");
     }
   };
 
@@ -67,20 +50,16 @@ export const useEmployeeDocuments = (employeeId: number, employeeCi?: string) =>
     setIsLoading(true);
     try {
       // 1. Validar tipo de archivo
-      validateFile(file, documentType);
-      // 2. Determinar carpeta
-      const folder = getFolderByDocumentType(documentType);
-      // 3. Determinar CI limpia como identificador
-      const cleanCi = String(employeeCi || employeeId).trim().replace(/\s+/g, "_");
-      // 4. Subir a S3
-      const key = await uploadEmployeeDocument(file, cleanCi, folder);
-      // 5. Guardar referencia en BD
+      validateFile(file);
+      // 2. Subir mediante URL firmada por el backend (el backend elige la clave)
+      const key = await uploadEmployeeDocumentFileApi(token, employeeId, documentType, file);
+      // 3. Guardar referencia en BD
       const response = await createEmployeeDocumentApi(token, employeeId, {
         documentType,
         name: file.name,
         fileUrl: key,
       });
-      // 6. Refrescar documentos
+      // 4. Refrescar documentos
       if (response) {
         await fetchDocuments();
         return response;
@@ -94,10 +73,11 @@ export const useEmployeeDocuments = (employeeId: number, employeeCi?: string) =>
     }
   };
 
-  const getSignedFileUrl = async (key: string) => {
-    if (!key) return null;
+  // Recibe el id del documento registrado (no la clave de S3).
+  const getSignedFileUrl = async (documentId: number) => {
+    if (!token || !documentId) return null;
     try {
-      return await getFileUrl(key);
+      return await getEmployeeDocumentUrlApi(token, documentId);
     } catch (error) {
       console.error("Error al obtener URL del documento:", error);
       return null;
