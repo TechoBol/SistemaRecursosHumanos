@@ -94,7 +94,7 @@ const PersonalInformation = ({ employee }) => {
   // Hook de contactos
   const { contacts, addContact, updateContact, deleteContact } = useEmergencyContacts(employee.id);
   // Hook de documentos de empleado
-  const { documents, uploadAndCreateDocument, deleteDocument, getSignedFileUrl } = useEmployeeDocuments(employee.id, employee.ci);
+  const { documents, uploadAndCreateDocument, deleteDocument, getSignedFileUrl } = useEmployeeDocuments(employee.id);
   // Estados locales
   const [isAccordionExpanded, setIsAccordionExpanded] = useState(false);
   const [selectedEmergencyContact, setSelectedEmergencyContact] = useState(null);
@@ -154,13 +154,13 @@ const PersonalInformation = ({ employee }) => {
     setIsDocModalOpen(true);
   };
 
-  const handleOpenViewModal = async (key, name) => {
+  const handleOpenViewModal = async (documentId, name) => {
     setDocModalMode("view");
     setDocModalTitle("Visualizar Documento");
     setDocModalName(name);
     setDocModalUrl(""); // Limpiar vista previa anterior
     setIsDocModalOpen(true);
-    const signedUrl = await getSignedFileUrl(key);
+    const signedUrl = await getSignedFileUrl(documentId);
     if (signedUrl) {
       setDocModalUrl(signedUrl);
     }
@@ -227,7 +227,7 @@ const PersonalInformation = ({ employee }) => {
                   <FileItemRight>
                     <IconButton
                       type="button"
-                      onClick={() => handleOpenViewModal(doc.fileUrl, doc.name)}
+                      onClick={() => handleOpenViewModal(doc.id, doc.name)}
                       title="Visualizar"
                     >
                       <Eye size={16} />

@@ -107,7 +107,7 @@ const DocumentModal = ({
                   <p>Formatos permitidos: PDF, PNG, JPG, JPEG</p>
                   <input
                     type="file"
-                    accept="application/pdf,image/*"
+                    accept="application/pdf,image/png,image/jpeg,image/webp"
                     onChange={handleFileChange}
                   />
                 </DropZone>
