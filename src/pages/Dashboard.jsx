@@ -566,32 +566,12 @@ const Dashboard = () => {
     );
   }, [intakeEntries, today]);
 
-  const availableIntakeMonths = useMemo(() => {
-    const options = [];
-    const seen = new Set();
-
-    // Últimos 12 meses hasta 2 meses adelante
-    for (let offset = -11; offset <= 2; offset++) {
-      const d = new Date(today.getFullYear(), today.getMonth() + offset, 1);
-      const key = `${d.getFullYear()}-${d.getMonth()}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        options.push({ year: d.getFullYear(), month: d.getMonth(), key });
-      }
-    }
-
-    // Incluir cualquier mes con contratos fuera de ese rango
+  const availableIntakeYears = useMemo(() => {
+    const years = new Set([today.getFullYear()]);
     intakeEntries.forEach((item) => {
-      const y = item.hireDate.getFullYear();
-      const m = item.hireDate.getMonth();
-      const key = `${y}-${m}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        options.push({ year: y, month: m, key });
-      }
+      years.add(item.hireDate.getFullYear());
     });
-
-    return options.sort((a, b) => b.year - a.year || b.month - a.month);
+    return [...years].sort((a, b) => b - a);
   }, [intakeEntries, today]);
 
   const shiftIntakeMonth = (delta) => {
@@ -625,9 +605,23 @@ const Dashboard = () => {
   }, [selectedMonthIntakes, intakeTypeFilter]);
 
   const intakeChartSeries = useMemo(() => {
+    const monthsDiffFromToday =
+      (today.getFullYear() - selectedIntakePeriod.year) * 12 +
+      (today.getMonth() - selectedIntakePeriod.month);
+
+    // Mantener fija la ventana de los últimos 6 meses mientras el mes elegido esté dentro de ella,
+    // para poder hacer clic entre barras (ej. oct -> dic) sin que desaparezca el mes actual.
+    const anchorDate =
+      monthsDiffFromToday >= 0 && monthsDiffFromToday <= 5
+        ? new Date(today.getFullYear(), today.getMonth(), 1)
+        : new Date(selectedIntakePeriod.year, selectedIntakePeriod.month, 1);
+
     const months = [];
     for (let offset = 5; offset >= 0; offset--) {
-      const d = new Date(selectedIntakePeriod.year, selectedIntakePeriod.month - offset, 1);
+      const d = new Date(anchorDate.getFullYear(), anchorDate.getMonth() - offset, 1);
+      const isSelected =
+        d.getFullYear() === selectedIntakePeriod.year &&
+        d.getMonth() === selectedIntakePeriod.month;
       months.push({
         key: `${d.getFullYear()}-${d.getMonth()}`,
         y: d.getFullYear(),
@@ -635,7 +629,7 @@ const Dashboard = () => {
         Fiscal: 0,
         Consultor: 0,
         Promotor: 0,
-        isSelected: offset === 0,
+        isSelected,
         isCurrent: d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth(),
       });
     }
@@ -1254,16 +1248,35 @@ const Dashboard = () => {
               </IconButton>
 
               <MonthSelect
-                aria-label="Seleccionar mes y año"
-                value={`${selectedIntakePeriod.year}-${selectedIntakePeriod.month}`}
-                onChange={(e) => {
-                  const [y, m] = e.target.value.split("-").map(Number);
-                  setSelectedIntakePeriod({ year: y, month: m });
-                }}
+                aria-label="Seleccionar mes"
+                value={selectedIntakePeriod.month}
+                onChange={(e) =>
+                  setSelectedIntakePeriod((prev) => ({
+                    ...prev,
+                    month: Number(e.target.value),
+                  }))
+                }
               >
-                {availableIntakeMonths.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {capitalizeWords(MONTH_NAMES[opt.month])} {opt.year}
+                {MONTH_NAMES.map((mName, idx) => (
+                  <option key={mName} value={idx}>
+                    {capitalizeWords(mName)}
+                  </option>
+                ))}
+              </MonthSelect>
+
+              <MonthSelect
+                aria-label="Seleccionar año"
+                value={selectedIntakePeriod.year}
+                onChange={(e) =>
+                  setSelectedIntakePeriod((prev) => ({
+                    ...prev,
+                    year: Number(e.target.value),
+                  }))
+                }
+              >
+                {availableIntakeYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
                   </option>
                 ))}
               </MonthSelect>
@@ -1474,8 +1487,8 @@ const Dashboard = () => {
                         key={item.id}
                         role="row"
                         $clickable
-                        onClick={() => navigate("/empleados")}
-                        title="Ir a gestión de empleados"
+                        onClick={() => navigate(`/empleados/${item.employeeId}`)}
+                        title="Ver detalle del empleado"
                       >
                         <IngresosPersonCell role="cell">
                           <Avatar $bg={avColors.bg} $color={avColors.fg}>
