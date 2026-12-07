@@ -397,6 +397,7 @@ const Dashboard = () => {
 
   // 3. CONTRATOS POR VENCER (MES ANTERIOR, MES ACTUAL, MES SIGUIENTE)
   const [contractMonthOffset, setContractMonthOffset] = useState(0); // -1 | 0 | 1
+  const [contractTypeFilter, setContractTypeFilter] = useState(null); // null | "Fiscal" | "Consultor" | "Promotor"
 
   const contractMonthOptions = useMemo(() => {
     return [-1, 0, 1].map((offset) => {
@@ -445,9 +446,17 @@ const Dashboard = () => {
 
         if (hasNewerReplacement) return;
 
+        const type =
+          contract.contractType === "CONSULTING"
+            ? "Consultor"
+            : contract.contractType === "PROMOTER"
+            ? "Promotor"
+            : "Fiscal";
+
         filtered.push({
           emp,
           contract,
+          type,
           endDate: end,
           diff: daysDiff(today, end),
         });
@@ -459,18 +468,28 @@ const Dashboard = () => {
     const expiredList = filtered.filter((c) => c.diff < 0);
     const toExpireList = filtered.filter((c) => c.diff >= 0);
 
+    const byType = contractTypeFilter
+      ? filtered.filter((c) => c.type === contractTypeFilter)
+      : filtered;
+
     return {
       expiredCount: expiredList.length,
       toExpireCount: toExpireList.length,
-      filtered,
+      allInMonth: filtered,
+      filtered: byType,
     };
-  }, [employees, today, selectedContractMonth]);
+  }, [employees, today, selectedContractMonth, contractTypeFilter]);
 
-  // 4. HITOS DE ANTIGÜEDAD (2 años y 5 años)
-  const [seniorityFilter, setSeniorityFilter] = useState("todos"); // "todos" | 2 | 5
+  // 4. HITOS DE ANTIGÜEDAD (2 años y 5 años - MES ANTERIOR, ACTUAL, SIGUIENTE)
+  const [seniorityMonthOffset, setSeniorityMonthOffset] = useState(0); // -1 | 0 | 1
+
+  const selectedSeniorityMonth =
+    contractMonthOptions.find((m) => m.offset === seniorityMonthOffset) ||
+    contractMonthOptions[1];
 
   const seniorityData = useMemo(() => {
-    const list = [];
+    const filtered = [];
+    let totalUpcoming = 0;
     const MILESTONES = [2, 5];
 
     activeEmployees.forEach((emp) => {
@@ -483,9 +502,15 @@ const Dashboard = () => {
         const anniversary = new Date(hire.getFullYear() + years, hire.getMonth(), hire.getDate());
         const diff = daysDiff(today, anniversary);
 
-        // Cumplen de aquí a 90 días o cumplieron en los últimos 30 días
-        if (diff >= -30 && diff <= 90) {
-          list.push({
+        if (diff >= 0 && diff <= 60) {
+          totalUpcoming += 1;
+        }
+
+        if (
+          anniversary.getFullYear() === selectedSeniorityMonth.year &&
+          anniversary.getMonth() === selectedSeniorityMonth.month
+        ) {
+          filtered.push({
             emp,
             contract,
             hireDate: hire,
@@ -497,23 +522,13 @@ const Dashboard = () => {
       });
     });
 
-    const count2 = list.filter((m) => m.years === 2 && m.diff >= 0).length;
-    const count5 = list.filter((m) => m.years === 5 && m.diff >= 0).length;
-
-    const filtered = list
-      .filter((m) => {
-        if (seniorityFilter === "todos") return true;
-        return m.years === seniorityFilter;
-      })
-      .sort((a, b) => a.anniversary - b.anniversary);
+    filtered.sort((a, b) => a.anniversary - b.anniversary);
 
     return {
-      count2,
-      count5,
-      totalUpcoming: list.filter((m) => m.diff >= 0 && m.diff <= 60).length,
+      totalUpcoming,
       filtered,
     };
-  }, [activeEmployees, today, seniorityFilter]);
+  }, [activeEmployees, today, selectedSeniorityMonth]);
 
   // 5. CALENDARIO INTERACTIVO
   const [calendarMonth, setCalendarMonth] = useState({
@@ -1102,17 +1117,36 @@ const Dashboard = () => {
             </SegmentGroup>
           </CardHeader>
 
-          {/* Mini cards indicadores: Vencidos y Por Vencer */}
-          <MiniStatsGrid>
-            <MiniStatItem $bg="#fee2e2" $fg="#b91c1c" $border="#fecaca">
-              <span>Vencidos</span>
-              <b>{contractsData.expiredCount}</b>
-            </MiniStatItem>
-            <MiniStatItem $bg="#f1f5f9" $fg="#334155" $border="#e2e8f0">
-              <span>Por vencer ({selectedContractMonth.label.toLowerCase()})</span>
-              <b>{contractsData.toExpireCount}</b>
-            </MiniStatItem>
-          </MiniStatsGrid>
+          <LegendRow role="group" aria-label="Filtrar contratos por tipo">
+            <FilterPill
+              type="button"
+              $active={!contractTypeFilter}
+              onClick={() => setContractTypeFilter(null)}
+              aria-pressed={!contractTypeFilter}
+            >
+              Todos <FilterPillCount>{contractsData.allInMonth.length}</FilterPillCount>
+            </FilterPill>
+
+            {INTAKE_TYPES.map((t) => {
+              const count = contractsData.allInMonth.filter((item) => item.type === t.key).length;
+              const isActive = contractTypeFilter === t.key;
+              return (
+                <FilterPill
+                  key={t.key}
+                  type="button"
+                  $active={isActive}
+                  $accent={t.color}
+                  $activeBg={t.activeBg}
+                  onClick={() => setContractTypeFilter(isActive ? null : t.key)}
+                  aria-pressed={isActive}
+                >
+                  <FilterDot $color={t.color} $dim={contractTypeFilter && !isActive} />
+                  {t.plural}
+                  <FilterPillCount>{count}</FilterPillCount>
+                </FilterPill>
+              );
+            })}
+          </LegendRow>
 
           {contractsData.filtered.length === 0 ? (
             <EmptyState>
@@ -1752,43 +1786,30 @@ const Dashboard = () => {
             <CardTitleGroup>
               <CardTitle>Hitos de antigüedad</CardTitle>
               <CardSubtitle>
-                Cumplen años de servicio de aquí a 90 días y los últimos 30 días
+                {seniorityData.filtered.length}{" "}
+                {seniorityData.filtered.length === 1 ? "hito" : "hitos"} ·{" "}
+                {selectedSeniorityMonth.label} {selectedSeniorityMonth.year}
               </CardSubtitle>
             </CardTitleGroup>
 
-            <SegmentGroup>
-              <SegmentButton
-                type="button"
-                $active={seniorityFilter === "todos"}
-                onClick={() => setSeniorityFilter("todos")}
-              >
-                Todos
-              </SegmentButton>
-              <SegmentButton
-                type="button"
-                $active={seniorityFilter === 2}
-                onClick={() => setSeniorityFilter(2)}
-              >
-                2 años
-                <SegmentCount $active={seniorityFilter === 2}>
-                  {seniorityData.count2}
-                </SegmentCount>
-              </SegmentButton>
-              <SegmentButton
-                type="button"
-                $active={seniorityFilter === 5}
-                onClick={() => setSeniorityFilter(5)}
-              >
-                5 años
-                <SegmentCount $active={seniorityFilter === 5}>
-                  {seniorityData.count5}
-                </SegmentCount>
-              </SegmentButton>
+            <SegmentGroup role="group" aria-label="Mes de hitos de antigüedad">
+              {contractMonthOptions.map((opt) => (
+                <SegmentButton
+                  key={opt.offset}
+                  type="button"
+                  $active={seniorityMonthOffset === opt.offset}
+                  onClick={() => setSeniorityMonthOffset(opt.offset)}
+                >
+                  {opt.label}
+                </SegmentButton>
+              ))}
             </SegmentGroup>
           </CardHeader>
 
           {seniorityData.filtered.length === 0 ? (
-            <EmptyState>Nadie cumple ese hito en este periodo.</EmptyState>
+            <EmptyState>
+              Nadie cumple hitos de antigüedad en {selectedSeniorityMonth.label.toLowerCase()}.
+            </EmptyState>
           ) : (
             <ItemsList className="scrollable">
               {seniorityData.filtered.map(({ emp, years, hireDate, anniversary, diff }) => {
