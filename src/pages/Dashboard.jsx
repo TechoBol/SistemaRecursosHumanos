@@ -7,6 +7,8 @@ import {
   Award,
   ChevronLeft,
   ChevronRight,
+  UserPlus,
+  MapPin,
 } from "lucide-react";
 import { useEmployees } from "../hooks/useEmployees";
 import { usePermissions } from "../hooks/usePermissions";
@@ -59,6 +61,27 @@ import {
   MiniStatItem,
   HitoBadge,
   EmptyState,
+  MonthFilterBar,
+  MonthSelect,
+  LegendRow,
+  FilterPill,
+  FilterPillCount,
+  FilterDot,
+  IngresosLayout,
+  IngresosChartBox,
+  IngresosCaption,
+  IngresosNote,
+  IngresosChartSvg,
+  IngresosTableWrapper,
+  IngresosTableScroll,
+  IngresosRow,
+  IngresosPersonCell,
+  IngresosPersonText,
+  IngresosRoleCell,
+  IngresosTypeCell,
+  IngresosCityCell,
+  IngresosDateCell,
+  ChartTooltip,
 } from "../components/ui/Dashboard.styles";
 
 const MONTH_NAMES = [
@@ -165,6 +188,17 @@ const EVENT_LEGEND = {
   cumple: { label: "Cumpleaños", tono: "violet-soft", color: "#8b5cf6" },
   aniv: { label: "Aniversario", tono: "green", color: "#16a34a" },
   contrato: { label: "Fin de contrato", tono: "red", color: "#dc2626" },
+};
+
+const INTAKE_TYPES = [
+  { key: "Fiscal", label: "Fiscal", plural: "Fiscales", color: "#2f8f5b", activeBg: "#dcf6e5", chip: "green" },
+  { key: "Consultor", label: "Consultor", plural: "Consultores", color: "#8a5fd0", activeBg: "#efe4fd", chip: "violet-soft" },
+  { key: "Promotor", label: "Promotor", plural: "Promotores", color: "#e0a12c", activeBg: "#fff0d3", chip: "amber" },
+];
+
+const roundedBarPath = (x, y, width, height, radius) => {
+  const r = Math.max(0, Math.min(radius, width / 2, height));
+  return `M${x},${y + height} L${x},${y + r} Q${x},${y} ${x + r},${y} L${x + width - r},${y} Q${x + width},${y} ${x + width},${y + r} L${x + width},${y + height} Z`;
 };
 
 const Dashboard = () => {
@@ -467,6 +501,170 @@ const Dashboard = () => {
     );
   };
 
+  // 5. INGRESOS / NUEVOS CONTRATOS (POR MES)
+  const [selectedIntakePeriod, setSelectedIntakePeriod] = useState({
+    year: today.getFullYear(),
+    month: today.getMonth(),
+  });
+  const [intakeTypeFilter, setIntakeTypeFilter] = useState(null); // null | "Fiscal" | "Consultor" | "Promotor"
+  const [intakeTip, setIntakeTip] = useState(null);
+
+  const intakeEntries = useMemo(() => {
+    if (!employees || !Array.isArray(employees)) return [];
+    const entries = [];
+
+    employees.forEach((emp) => {
+      const contracts = (emp.contracts || []).filter((c) => c.status !== "CANCELLED");
+      if (contracts.length === 0) return;
+
+      const parsedDates = contracts
+        .map((c) => parseDateOnly(c.hireDate))
+        .filter(Boolean);
+      if (parsedDates.length === 0) return;
+
+      const earliestTime = Math.min(...parsedDates.map((d) => d.getTime()));
+
+      contracts.forEach((contract) => {
+        const hireDate = parseDateOnly(contract.hireDate);
+        if (!hireDate) return;
+
+        const type =
+          contract.contractType === "CONSULTING"
+            ? "Consultor"
+            : contract.contractType === "PROMOTER"
+            ? "Promotor"
+            : "Fiscal";
+
+        const fullName = emp.lastNames
+          ? `${emp.lastNames} ${emp.firstNames || ""}`.trim()
+          : emp.name || "-";
+
+        entries.push({
+          id: `${emp.id}-${contract.id}`,
+          employeeId: emp.id,
+          firstNames: emp.firstNames || "",
+          lastNames: emp.lastNames || "",
+          fullName,
+          company: contract.contractCompany?.name || "-",
+          role: contract.jobTitle?.name || contract.contractJobTitle?.name || "Sin cargo",
+          type,
+          city: contract.city?.name || "Sin ciudad",
+          hireDate,
+          isFirstContract: hireDate.getTime() === earliestTime,
+        });
+      });
+    });
+
+    return entries;
+  }, [employees]);
+
+  const currentMonthIntakes = useMemo(() => {
+    const y = today.getFullYear();
+    const m = today.getMonth();
+    return intakeEntries.filter(
+      (item) => item.hireDate.getFullYear() === y && item.hireDate.getMonth() === m
+    );
+  }, [intakeEntries, today]);
+
+  const availableIntakeMonths = useMemo(() => {
+    const options = [];
+    const seen = new Set();
+
+    // Últimos 12 meses hasta 2 meses adelante
+    for (let offset = -11; offset <= 2; offset++) {
+      const d = new Date(today.getFullYear(), today.getMonth() + offset, 1);
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        options.push({ year: d.getFullYear(), month: d.getMonth(), key });
+      }
+    }
+
+    // Incluir cualquier mes con contratos fuera de ese rango
+    intakeEntries.forEach((item) => {
+      const y = item.hireDate.getFullYear();
+      const m = item.hireDate.getMonth();
+      const key = `${y}-${m}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        options.push({ year: y, month: m, key });
+      }
+    });
+
+    return options.sort((a, b) => b.year - a.year || b.month - a.month);
+  }, [intakeEntries, today]);
+
+  const shiftIntakeMonth = (delta) => {
+    setSelectedIntakePeriod((prev) => {
+      const next = new Date(prev.year, prev.month + delta, 1);
+      return { year: next.getFullYear(), month: next.getMonth() };
+    });
+  };
+
+  const isViewingCurrentIntakeMonth =
+    selectedIntakePeriod.year === today.getFullYear() &&
+    selectedIntakePeriod.month === today.getMonth();
+
+  const selectedMonthIntakes = useMemo(() => {
+    return intakeEntries
+      .filter(
+        (item) =>
+          item.hireDate.getFullYear() === selectedIntakePeriod.year &&
+          item.hireDate.getMonth() === selectedIntakePeriod.month
+      )
+      .sort(
+        (a, b) =>
+          b.hireDate - a.hireDate ||
+          a.fullName.localeCompare(b.fullName, "es", { sensitivity: "base" })
+      );
+  }, [intakeEntries, selectedIntakePeriod]);
+
+  const filteredMonthIntakes = useMemo(() => {
+    if (!intakeTypeFilter) return selectedMonthIntakes;
+    return selectedMonthIntakes.filter((item) => item.type === intakeTypeFilter);
+  }, [selectedMonthIntakes, intakeTypeFilter]);
+
+  const intakeChartSeries = useMemo(() => {
+    const months = [];
+    for (let offset = 5; offset >= 0; offset--) {
+      const d = new Date(selectedIntakePeriod.year, selectedIntakePeriod.month - offset, 1);
+      months.push({
+        key: `${d.getFullYear()}-${d.getMonth()}`,
+        y: d.getFullYear(),
+        m: d.getMonth(),
+        Fiscal: 0,
+        Consultor: 0,
+        Promotor: 0,
+        isSelected: offset === 0,
+        isCurrent: d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth(),
+      });
+    }
+
+    intakeEntries.forEach((item) => {
+      const entry = months.find(
+        (b) => b.y === item.hireDate.getFullYear() && b.m === item.hireDate.getMonth()
+      );
+      if (entry) {
+        entry[item.type] += 1;
+      }
+    });
+
+    return months;
+  }, [intakeEntries, selectedIntakePeriod, today]);
+
+  const intakeChartMax = useMemo(() => {
+    const activeTypes = INTAKE_TYPES.filter(
+      (t) => !intakeTypeFilter || t.key === intakeTypeFilter
+    );
+    const maxVal = Math.max(
+      1,
+      ...intakeChartSeries.map((col) =>
+        activeTypes.reduce((sum, t) => sum + col[t.key], 0)
+      )
+    );
+    return Math.max(4, Math.ceil(maxVal / 4) * 4);
+  }, [intakeChartSeries, intakeTypeFilter]);
+
   return (
     <DashboardContainer>
       <DashboardHeader>
@@ -550,6 +748,33 @@ const Dashboard = () => {
           <KpiLabel>Hitos de antigüedad</KpiLabel>
           <KpiValue>{seniorityData.totalUpcoming}</KpiValue>
           <KpiHint>En los próximos 60 días</KpiHint>
+        </KpiCard>
+
+        <KpiCard
+          $variant="amber"
+          onClick={() => {
+            const el = document.getElementById("sec-ingresos");
+            el?.scrollIntoView({ behavior: "smooth" });
+          }}
+          title="Ver ingresos del mes"
+        >
+          <KpiIconWrapper className="kpi-ic">
+            <UserPlus size={20} />
+          </KpiIconWrapper>
+          <KpiLabel>Ingresos del mes</KpiLabel>
+          <KpiValue>{currentMonthIntakes.length}</KpiValue>
+          <KpiHint>
+            {(() => {
+              const nuevos = currentMonthIntakes.filter((i) => i.isFirstContract).length;
+              const renov = currentMonthIntakes.length - nuevos;
+              if (currentMonthIntakes.length === 0) {
+                return `Sin contratos en ${MONTH_NAMES[today.getMonth()]}`;
+              }
+              return renov > 0
+                ? `${nuevos} nuevo${nuevos !== 1 ? "s" : ""} · ${renov} contrato${renov !== 1 ? "s" : ""}`
+                : `Nuevos contratos en ${MONTH_NAMES[today.getMonth()]}`;
+            })()}
+          </KpiHint>
         </KpiCard>
       </KpisGrid>
 
@@ -1004,10 +1229,324 @@ const Dashboard = () => {
             </ItemsList>
           )}
         </Card>
+
+        {/* FILA 3: INGRESOS / NUEVOS CONTRATOS (SPAN 12) */}
+        <Card id="sec-ingresos" className="span-12">
+          <CardHeader>
+            <CardTitleGroup>
+              <CardTitle>Ingresos de personal</CardTitle>
+              <CardSubtitle>
+                {selectedMonthIntakes.length}{" "}
+                {selectedMonthIntakes.length === 1 ? "ingreso" : "ingresos"} ·{" "}
+                {capitalizeWords(MONTH_NAMES[selectedIntakePeriod.month])}{" "}
+                {selectedIntakePeriod.year}
+              </CardSubtitle>
+            </CardTitleGroup>
+
+            <MonthFilterBar>
+              <IconButton
+                type="button"
+                onClick={() => shiftIntakeMonth(-1)}
+                title="Mes anterior"
+                aria-label="Mes anterior"
+              >
+                <ChevronLeft size={16} />
+              </IconButton>
+
+              <MonthSelect
+                aria-label="Seleccionar mes y año"
+                value={`${selectedIntakePeriod.year}-${selectedIntakePeriod.month}`}
+                onChange={(e) => {
+                  const [y, m] = e.target.value.split("-").map(Number);
+                  setSelectedIntakePeriod({ year: y, month: m });
+                }}
+              >
+                {availableIntakeMonths.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {capitalizeWords(MONTH_NAMES[opt.month])} {opt.year}
+                  </option>
+                ))}
+              </MonthSelect>
+
+              <IconButton
+                type="button"
+                onClick={() => shiftIntakeMonth(1)}
+                title="Mes siguiente"
+                aria-label="Mes siguiente"
+              >
+                <ChevronRight size={16} />
+              </IconButton>
+
+              {!isViewingCurrentIntakeMonth && (
+                <IconButton
+                  type="button"
+                  className="text-btn"
+                  onClick={() =>
+                    setSelectedIntakePeriod({
+                      year: today.getFullYear(),
+                      month: today.getMonth(),
+                    })
+                  }
+                >
+                  Mes actual
+                </IconButton>
+              )}
+            </MonthFilterBar>
+          </CardHeader>
+
+          <LegendRow role="group" aria-label="Filtrar por tipo de contrato">
+            <FilterPill
+              type="button"
+              $active={!intakeTypeFilter}
+              onClick={() => setIntakeTypeFilter(null)}
+              aria-pressed={!intakeTypeFilter}
+            >
+              Todos <FilterPillCount>{selectedMonthIntakes.length}</FilterPillCount>
+            </FilterPill>
+
+            {INTAKE_TYPES.map((t) => {
+              const count = selectedMonthIntakes.filter((item) => item.type === t.key).length;
+              const isActive = intakeTypeFilter === t.key;
+              return (
+                <FilterPill
+                  key={t.key}
+                  type="button"
+                  $active={isActive}
+                  $accent={t.color}
+                  $activeBg={t.activeBg}
+                  onClick={() => setIntakeTypeFilter(isActive ? null : t.key)}
+                  aria-pressed={isActive}
+                >
+                  <FilterDot $color={t.color} $dim={intakeTypeFilter && !isActive} />
+                  {t.plural}
+                  <FilterPillCount>{count}</FilterPillCount>
+                </FilterPill>
+              );
+            })}
+          </LegendRow>
+
+          <IngresosLayout>
+            <IngresosChartBox>
+              <IngresosCaption>Ingresos por mes (últimos 6 meses)</IngresosCaption>
+              <IngresosChartSvg
+                viewBox="0 0 340 220"
+                role="img"
+                aria-label="Ingresos por mes, separados por tipo de contrato"
+              >
+                {[0, intakeChartMax / 2, intakeChartMax].map((tick) => {
+                  const yPos = 194 - (tick / intakeChartMax) * 172;
+                  return (
+                    <g key={tick}>
+                      <line x1={30} x2={334} y1={yPos} y2={yPos} className="grid-l" />
+                      <text x={22} y={yPos + 3.5} textAnchor="end" className="ax">
+                        {tick}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {intakeChartSeries.map((col, idx) => {
+                  const colW = 304 / intakeChartSeries.length;
+                  const barW = Math.min(30, colW * 0.62);
+                  const centerX = 30 + colW * (idx + 0.5);
+                  const activeTypes = INTAKE_TYPES.filter(
+                    (t) => !intakeTypeFilter || t.key === intakeTypeFilter
+                  );
+
+                  let accHeight = 0;
+                  const segments = activeTypes
+                    .filter((t) => col[t.key] > 0)
+                    .map((t, segIdx, arr) => {
+                      const segH = (col[t.key] / intakeChartMax) * 172;
+                      const y0 = 194 - accHeight - segH;
+                      accHeight += segH + 2;
+                      return {
+                        type: t,
+                        h: Math.max(0, segH),
+                        y0,
+                        isTop: segIdx === arr.length - 1,
+                      };
+                    });
+
+                  const colTotal = activeTypes.reduce((sum, t) => sum + col[t.key], 0);
+
+                  return (
+                    <g
+                      key={col.key}
+                      className={`col ${col.isSelected ? "" : "is-off"}`}
+                      onClick={() =>
+                        setSelectedIntakePeriod({ year: col.y, month: col.m })
+                      }
+                      onMouseMove={(e) =>
+                        setIntakeTip({
+                          x: e.clientX,
+                          y: e.clientY,
+                          title: `${capitalizeWords(MONTH_NAMES[col.m])} ${col.y}`,
+                          Fiscal: col.Fiscal,
+                          Consultor: col.Consultor,
+                          Promotor: col.Promotor,
+                          total: col.Fiscal + col.Consultor + col.Promotor,
+                        })
+                      }
+                      onMouseLeave={() => setIntakeTip(null)}
+                    >
+                      <rect
+                        className="col-bg"
+                        x={centerX - colW / 2 + 2}
+                        y={8}
+                        width={colW - 4}
+                        height={186}
+                        rx="6"
+                      />
+                      {segments.map((seg) => (
+                        <path
+                          key={seg.type.key}
+                          fill={seg.type.color}
+                          d={roundedBarPath(
+                            centerX - barW / 2,
+                            seg.y0,
+                            barW,
+                            seg.h,
+                            seg.isTop ? 4 : 0
+                          )}
+                        />
+                      ))}
+                      {colTotal > 0 && (
+                        <text
+                          x={centerX}
+                          y={194 - accHeight + 2 - 4}
+                          textAnchor="middle"
+                          className="ax ax-val"
+                        >
+                          {colTotal}
+                        </text>
+                      )}
+                      <text
+                        x={centerX}
+                        y={212}
+                        textAnchor="middle"
+                        className={`ax ${col.isSelected ? "ax-on" : ""}`}
+                      >
+                        {SHORT_MONTHS[col.m]}
+                      </text>
+                      <rect
+                        x={centerX - colW / 2}
+                        y={8}
+                        width={colW}
+                        height={212}
+                        fill="transparent"
+                      />
+                    </g>
+                  );
+                })}
+              </IngresosChartSvg>
+              <IngresosNote>
+                Mostrando {capitalizeWords(MONTH_NAMES[selectedIntakePeriod.month])}{" "}
+                {selectedIntakePeriod.year}. Haz clic en una barra para cambiar de mes.
+              </IngresosNote>
+            </IngresosChartBox>
+
+            <IngresosTableWrapper role="table" aria-label="Ingresos del mes seleccionado">
+              <IngresosTableScroll>
+                <IngresosRow className="is-head" role="row">
+                  <span role="columnheader">Persona</span>
+                  <span role="columnheader">Puesto</span>
+                  <span role="columnheader">Tipo</span>
+                  <span role="columnheader">Ciudad</span>
+                  <span role="columnheader" style={{ textAlign: "right" }}>
+                    Fecha
+                  </span>
+                </IngresosRow>
+
+                {filteredMonthIntakes.length === 0 ? (
+                  <EmptyState>
+                    No se registraron ingresos en{" "}
+                    {MONTH_NAMES[selectedIntakePeriod.month]} {selectedIntakePeriod.year}
+                    {intakeTypeFilter ? ` (${intakeTypeFilter})` : ""}.
+                  </EmptyState>
+                ) : (
+                  filteredMonthIntakes.map((item) => {
+                    const avColors = getAvatarColor(item.fullName);
+                    const typeInfo = INTAKE_TYPES.find((t) => t.key === item.type);
+                    const isScheduled = daysDiff(today, item.hireDate) > 0;
+                    return (
+                      <IngresosRow
+                        key={item.id}
+                        role="row"
+                        $clickable
+                        onClick={() => navigate("/empleados")}
+                        title="Ir a gestión de empleados"
+                      >
+                        <IngresosPersonCell role="cell">
+                          <Avatar $bg={avColors.bg} $color={avColors.fg}>
+                            {getInitials(item.firstNames, item.lastNames)}
+                          </Avatar>
+                          <IngresosPersonText>
+                            <b>{formatNameTitle(item.fullName)}</b>
+                            <i>
+                              {item.company}
+                              {!item.isFirstContract ? " · Nuevo contrato" : ""}
+                            </i>
+                          </IngresosPersonText>
+                        </IngresosPersonCell>
+
+                        <IngresosRoleCell role="cell">
+                          {capitalizeWords(item.role)}
+                        </IngresosRoleCell>
+
+                        <IngresosTypeCell role="cell">
+                          <ChipBadge $variant={typeInfo?.chip || "gray"}>
+                            {item.type}
+                          </ChipBadge>
+                        </IngresosTypeCell>
+
+                        <IngresosCityCell role="cell">
+                          <MapPin size={13} />
+                          <span>{capitalizeWords(item.city)}</span>
+                        </IngresosCityCell>
+
+                        <IngresosDateCell role="cell">
+                          <span>
+                            {item.hireDate.getDate()} {SHORT_MONTHS[item.hireDate.getMonth()]}{" "}
+                            {item.hireDate.getFullYear()}
+                          </span>
+                          {isScheduled && (
+                            <ChipBadge $variant="blue-soft">Programado</ChipBadge>
+                          )}
+                        </IngresosDateCell>
+                      </IngresosRow>
+                    );
+                  })
+                )}
+              </IngresosTableScroll>
+            </IngresosTableWrapper>
+          </IngresosLayout>
+        </Card>
       </DashboardGrid>
+
+      {intakeTip && (
+        <ChartTooltip
+          role="tooltip"
+          style={{
+            left: Math.min(
+              intakeTip.x + 14,
+              (typeof window !== "undefined" ? window.innerWidth : 1200) - 220
+            ),
+            top: intakeTip.y + 14,
+          }}
+        >
+          <b>{intakeTip.title}</b>
+          {INTAKE_TYPES.map((t) => (
+            <span key={t.key}>
+              <FilterDot $color={t.color} />
+              {t.plural}: {intakeTip[t.key]}
+            </span>
+          ))}
+          <span className="tip-total">Total: {intakeTip.total}</span>
+        </ChartTooltip>
+      )}
     </DashboardContainer>
   );
 };
 
 export default Dashboard;
-
