@@ -143,3 +143,78 @@ export const deleteEmployeeApi = async (token: string, id: number) => {
     return null;
   }
 };
+
+/* OBTENER HISTORIAL DE CAMBIOS DE PUESTO Y SUCURSAL */
+export const getContractChangesApi = async (
+  token: string,
+  params?: {
+    year?: number;
+    month?: number;
+    changeType?: "JOB_TITLE" | "BRANCH" | "";
+    search?: string;
+  }
+) => {
+  try {
+    const query = new URLSearchParams();
+    if (params?.year) query.set("year", String(params.year));
+    if (params?.month) query.set("month", String(params.month));
+    if (params?.changeType) query.set("changeType", params.changeType);
+    if (params?.search?.trim()) query.set("search", params.search.trim());
+
+    const qs = query.toString();
+    const response = await fetch(
+      `${import.meta.env.VITE_API_DOMAIN}/employee/get-contract-changes${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      errorToast("No se pudieron obtener los movimientos de personal.");
+      return null;
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error("Error al obtener cambios de contrato:", error);
+    errorToast("Error de conexión al obtener los movimientos.");
+    return null;
+  }
+};
+
+/* OBTENER RESUMEN MENSUAL DE CAMBIOS DE CONTRATO (KPI DASHBOARD) */
+export const getContractChangesSummaryApi = async (
+  token: string,
+  params?: { year?: number; month?: number }
+) => {
+  try {
+    const query = new URLSearchParams();
+    if (params?.year) query.set("year", String(params.year));
+    if (params?.month) query.set("month", String(params.month));
+
+    const qs = query.toString();
+    const response = await fetch(
+      `${import.meta.env.VITE_API_DOMAIN}/employee/get-contract-changes-summary${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      return null;
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error("Error al obtener resumen de cambios:", error);
+    return null;
+  }
+};

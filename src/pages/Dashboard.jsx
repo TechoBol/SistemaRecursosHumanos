@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Users,
@@ -9,9 +9,16 @@ import {
   ChevronRight,
   UserPlus,
   MapPin,
+  ArrowLeftRight,
+  ArrowRight,
 } from "lucide-react";
 import { useEmployees } from "../hooks/useEmployees";
 import { usePermissions } from "../hooks/usePermissions";
+import { useLoginStore } from "../components/store/loginStore";
+import {
+  getContractChangesApi,
+  getContractChangesSummaryApi,
+} from "../services/EmployeeService";
 import { getEmployeeStatus, getContractStatus } from "../utils/dateUtils";
 import {
   DashboardContainer,
@@ -82,6 +89,13 @@ import {
   IngresosCityCell,
   IngresosDateCell,
   ChartTooltip,
+  MovementsList,
+  MovementRow,
+  MovementMain,
+  MovementTop,
+  MovementName,
+  MovementDate,
+  MovementDiff,
 } from "../components/ui/Dashboard.styles";
 
 const MONTH_NAMES = [
@@ -203,10 +217,90 @@ const roundedBarPath = (x, y, width, height, radius) => {
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const { token } = useLoginStore();
   const { employees, isLoading } = useEmployees();
   const { canViewBirthdays } = usePermissions();
 
   const today = useMemo(() => normalizeDateOnly(new Date()), []);
+  const [changesSummary, setChangesSummary] = useState({
+    total: 0,
+    jobTitleChanges: 0,
+    branchChanges: 0,
+  });
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    getContractChangesSummaryApi(token, {
+      year: today.getFullYear(),
+      month: today.getMonth() + 1,
+    }).then((res) => {
+      if (active && res) setChangesSummary(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [token, today]);
+
+  // 6. CAMBIOS DE PUESTO Y SUCURSAL (MES ACTUAL Y 2 ANTERIORES)
+  const recentThreeMonths = useMemo(() => {
+    const list = [];
+    for (let offset = 2; offset >= 0; offset--) {
+      const d = new Date(today.getFullYear(), today.getMonth() - offset, 1);
+      const year = d.getFullYear();
+      const month = d.getMonth() + 1;
+      list.push({
+        key: `${year}-${month}`,
+        year,
+        month,
+        label: capitalizeWords(MONTH_NAMES[month - 1]),
+        fullLabel: `${capitalizeWords(MONTH_NAMES[month - 1])} ${year}`,
+      });
+    }
+    return list;
+  }, [today]);
+
+  const defaultChangeMonthKey = `${today.getFullYear()}-${today.getMonth() + 1}`;
+  const [jobChangeMonthKey, setJobChangeMonthKey] = useState(defaultChangeMonthKey);
+  const [branchChangeMonthKey, setBranchChangeMonthKey] = useState(defaultChangeMonthKey);
+  const [jobChanges, setJobChanges] = useState([]);
+  const [branchChanges, setBranchChanges] = useState([]);
+
+  useEffect(() => {
+    if (!token) return;
+    const selected =
+      recentThreeMonths.find((m) => m.key === jobChangeMonthKey) || recentThreeMonths[2];
+    if (!selected) return;
+    let active = true;
+    getContractChangesApi(token, {
+      year: selected.year,
+      month: selected.month,
+      changeType: "JOB_TITLE",
+    }).then((res) => {
+      if (active) setJobChanges(Array.isArray(res) ? res : []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [token, jobChangeMonthKey, recentThreeMonths]);
+
+  useEffect(() => {
+    if (!token) return;
+    const selected =
+      recentThreeMonths.find((m) => m.key === branchChangeMonthKey) || recentThreeMonths[2];
+    if (!selected) return;
+    let active = true;
+    getContractChangesApi(token, {
+      year: selected.year,
+      month: selected.month,
+      changeType: "BRANCH",
+    }).then((res) => {
+      if (active) setBranchChanges(Array.isArray(res) ? res : []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [token, branchChangeMonthKey, recentThreeMonths]);
 
   // 1. Filtrar empleados activos con contrato activo
   const activeEmployees = useMemo(() => {
@@ -301,48 +395,101 @@ const Dashboard = () => {
     return { hoy: hoyList, semana: semanaList, mes: mesList };
   }, [activeEmployees, today]);
 
-  // 3. CONTRATOS POR VENCER
-  const [contractHorizon, setContractHorizon] = useState(30); // 7 | 30 | 60
+  // 3. CONTRATOS POR VENCER (MES ANTERIOR, MES ACTUAL, MES SIGUIENTE)
+  const [contractMonthOffset, setContractMonthOffset] = useState(0); // -1 | 0 | 1
+  const [contractTypeFilter, setContractTypeFilter] = useState(null); // null | "Fiscal" | "Consultor" | "Promotor"
+
+  const contractMonthOptions = useMemo(() => {
+    return [-1, 0, 1].map((offset) => {
+      const d = new Date(today.getFullYear(), today.getMonth() + offset, 1);
+      return {
+        offset,
+        year: d.getFullYear(),
+        month: d.getMonth(),
+        label: capitalizeWords(MONTH_NAMES[d.getMonth()]),
+      };
+    });
+  }, [today]);
+
+  const selectedContractMonth =
+    contractMonthOptions.find((m) => m.offset === contractMonthOffset) ||
+    contractMonthOptions[1];
 
   const contractsData = useMemo(() => {
-    const list = [];
-    activeEmployees.forEach((emp) => {
-      const contract = getActiveContract(emp);
-      if (!contract || !contract.endDate) return;
-      const end = parseDateOnly(contract.endDate);
-      if (!end) return;
+    const filtered = [];
+    (employees || []).forEach((emp) => {
+      const validContracts = (emp.contracts || []).filter(
+        (c) => c.status !== "CANCELLED"
+      );
+      if (validContracts.length === 0) return;
 
-      const diff = daysDiff(today, end);
-      // Incluir si venció en los últimos 30 días o vence en el futuro
-      if (diff >= -30) {
-        list.push({
+      validContracts.forEach((contract) => {
+        if (!contract.endDate) return;
+        const end = parseDateOnly(contract.endDate);
+        if (!end) return;
+
+        if (
+          end.getFullYear() !== selectedContractMonth.year ||
+          end.getMonth() !== selectedContractMonth.month
+        ) {
+          return;
+        }
+
+        // Si el empleado ya tiene un contrato posterior vigente (renovado/indefinido), no alertar como vencido
+        const hasNewerReplacement = validContracts.some((other) => {
+          if (other.id === contract.id) return false;
+          const otherHire = parseDateOnly(other.hireDate);
+          if (otherHire && otherHire >= end) return true;
+          if (!other.endDate && getContractStatus(other).isActive) return true;
+          return false;
+        });
+
+        if (hasNewerReplacement) return;
+
+        const type =
+          contract.contractType === "CONSULTING"
+            ? "Consultor"
+            : contract.contractType === "PROMOTER"
+            ? "Promotor"
+            : "Fiscal";
+
+        filtered.push({
           emp,
           contract,
+          type,
           endDate: end,
-          diff,
+          diff: daysDiff(today, end),
         });
-      }
+      });
     });
 
-    const expiredList = list.filter((c) => c.diff < 0);
-    const toExpireInHorizon = list.filter((c) => c.diff >= 0 && c.diff <= contractHorizon);
+    filtered.sort((a, b) => a.endDate - b.endDate);
 
-    const filtered = list
-      .filter((c) => c.diff <= contractHorizon)
-      .sort((a, b) => a.diff - b.diff);
+    const expiredList = filtered.filter((c) => c.diff < 0);
+    const toExpireList = filtered.filter((c) => c.diff >= 0);
+
+    const byType = contractTypeFilter
+      ? filtered.filter((c) => c.type === contractTypeFilter)
+      : filtered;
 
     return {
       expiredCount: expiredList.length,
-      toExpireCount: toExpireInHorizon.length,
-      filtered,
+      toExpireCount: toExpireList.length,
+      allInMonth: filtered,
+      filtered: byType,
     };
-  }, [activeEmployees, today, contractHorizon]);
+  }, [employees, today, selectedContractMonth, contractTypeFilter]);
 
-  // 4. HITOS DE ANTIGÜEDAD (2 años y 5 años)
-  const [seniorityFilter, setSeniorityFilter] = useState("todos"); // "todos" | 2 | 5
+  // 4. HITOS DE ANTIGÜEDAD (2 años y 5 años - MES ANTERIOR, ACTUAL, SIGUIENTE)
+  const [seniorityMonthOffset, setSeniorityMonthOffset] = useState(0); // -1 | 0 | 1
+
+  const selectedSeniorityMonth =
+    contractMonthOptions.find((m) => m.offset === seniorityMonthOffset) ||
+    contractMonthOptions[1];
 
   const seniorityData = useMemo(() => {
-    const list = [];
+    const filtered = [];
+    let totalUpcoming = 0;
     const MILESTONES = [2, 5];
 
     activeEmployees.forEach((emp) => {
@@ -355,9 +502,15 @@ const Dashboard = () => {
         const anniversary = new Date(hire.getFullYear() + years, hire.getMonth(), hire.getDate());
         const diff = daysDiff(today, anniversary);
 
-        // Cumplen de aquí a 90 días o cumplieron en los últimos 30 días
-        if (diff >= -30 && diff <= 90) {
-          list.push({
+        if (diff >= 0 && diff <= 60) {
+          totalUpcoming += 1;
+        }
+
+        if (
+          anniversary.getFullYear() === selectedSeniorityMonth.year &&
+          anniversary.getMonth() === selectedSeniorityMonth.month
+        ) {
+          filtered.push({
             emp,
             contract,
             hireDate: hire,
@@ -369,23 +522,13 @@ const Dashboard = () => {
       });
     });
 
-    const count2 = list.filter((m) => m.years === 2 && m.diff >= 0).length;
-    const count5 = list.filter((m) => m.years === 5 && m.diff >= 0).length;
-
-    const filtered = list
-      .filter((m) => {
-        if (seniorityFilter === "todos") return true;
-        return m.years === seniorityFilter;
-      })
-      .sort((a, b) => a.anniversary - b.anniversary);
+    filtered.sort((a, b) => a.anniversary - b.anniversary);
 
     return {
-      count2,
-      count5,
-      totalUpcoming: list.filter((m) => m.diff >= 0 && m.diff <= 60).length,
+      totalUpcoming,
       filtered,
     };
-  }, [activeEmployees, today, seniorityFilter]);
+  }, [activeEmployees, today, selectedSeniorityMonth]);
 
   // 5. CALENDARIO INTERACTIVO
   const [calendarMonth, setCalendarMonth] = useState({
@@ -546,7 +689,7 @@ const Dashboard = () => {
           lastNames: emp.lastNames || "",
           fullName,
           company: contract.contractCompany?.name || "-",
-          role: contract.jobTitle?.name || contract.contractJobTitle?.name || "Sin cargo",
+          role: contract.contractJobTitle?.name || "Sin cargo",
           type,
           city: contract.city?.name || "Sin ciudad",
           hireDate,
@@ -724,7 +867,7 @@ const Dashboard = () => {
           <KpiHint>
             {contractsData.expiredCount > 0
               ? `${contractsData.expiredCount} ya vencido${contractsData.expiredCount > 1 ? "s" : ""}`
-              : `En los próximos ${contractHorizon} días`}
+              : `En ${selectedContractMonth.label.toLowerCase()}`}
           </KpiHint>
         </KpiCard>
 
@@ -770,12 +913,36 @@ const Dashboard = () => {
             })()}
           </KpiHint>
         </KpiCard>
+
+        <KpiCard
+          $variant="violet"
+          onClick={() => {
+            const el = document.getElementById("sec-cambios-puesto");
+            el?.scrollIntoView({ behavior: "smooth" });
+          }}
+          title="Ver cambios de puesto y sucursal"
+        >
+          <KpiIconWrapper className="kpi-ic">
+            <ArrowLeftRight size={20} />
+          </KpiIconWrapper>
+          <KpiLabel>Movimientos del mes</KpiLabel>
+          <KpiValue>{changesSummary.total}</KpiValue>
+          <KpiHint>
+            {changesSummary.total === 0
+              ? `Sin cambios en ${MONTH_NAMES[today.getMonth()]}`
+              : `${changesSummary.jobTitleChanges} puesto${
+                  changesSummary.jobTitleChanges !== 1 ? "s" : ""
+                } · ${changesSummary.branchChanges} sucursal${
+                  changesSummary.branchChanges !== 1 ? "es" : ""
+                }`}
+          </KpiHint>
+        </KpiCard>
       </KpisGrid>
 
-      {/* FILA 1: CALENDARIO INTERACTIVO + CUMPLEAÑOS */}
+      {/* FILA 1: CALENDARIO INTERACTIVO + CONTRATOS POR VENCER */}
       <DashboardGrid>
         {/* CALENDARIO (SPAN 8 SI HAY CUMPLEAÑOS, SPAN 12 SI NO HAY) */}
-        <Card className={canViewBirthdays ? "span-8" : "span-12"}>
+        <Card className="span-8">
           <CardHeader>
             <CardTitleGroup>
               <CardTitle>
@@ -928,7 +1095,118 @@ const Dashboard = () => {
           </CalendarWrapper>
         </Card>
 
-        {/* CUMPLEAÑOS (SPAN 4) */}
+        {/* CONTRATOS POR VENCER (SPAN 4) */}
+        <Card id="sec-contratos-vencer" className="span-4">
+          <CardHeader>
+            <CardTitleGroup>
+              <CardTitle>Contratos por vencer</CardTitle>
+              <CardSubtitle>Contratos a plazo fijo del personal activo</CardSubtitle>
+            </CardTitleGroup>
+
+            <SegmentGroup role="group" aria-label="Mes de vencimiento de contratos">
+              {contractMonthOptions.map((opt) => (
+                <SegmentButton
+                  key={opt.offset}
+                  type="button"
+                  $active={contractMonthOffset === opt.offset}
+                  onClick={() => setContractMonthOffset(opt.offset)}
+                >
+                  {opt.label}
+                </SegmentButton>
+              ))}
+            </SegmentGroup>
+          </CardHeader>
+
+          <LegendRow role="group" aria-label="Filtrar contratos por tipo">
+            <FilterPill
+              type="button"
+              $active={!contractTypeFilter}
+              onClick={() => setContractTypeFilter(null)}
+              aria-pressed={!contractTypeFilter}
+            >
+              Todos <FilterPillCount>{contractsData.allInMonth.length}</FilterPillCount>
+            </FilterPill>
+
+            {INTAKE_TYPES.map((t) => {
+              const count = contractsData.allInMonth.filter((item) => item.type === t.key).length;
+              const isActive = contractTypeFilter === t.key;
+              return (
+                <FilterPill
+                  key={t.key}
+                  type="button"
+                  $active={isActive}
+                  $accent={t.color}
+                  $activeBg={t.activeBg}
+                  onClick={() => setContractTypeFilter(isActive ? null : t.key)}
+                  aria-pressed={isActive}
+                >
+                  <FilterDot $color={t.color} $dim={contractTypeFilter && !isActive} />
+                  {t.plural}
+                  <FilterPillCount>{count}</FilterPillCount>
+                </FilterPill>
+              );
+            })}
+          </LegendRow>
+
+          {contractsData.filtered.length === 0 ? (
+            <EmptyState>
+              No hay contratos que venzan en {selectedContractMonth.label.toLowerCase()}.
+            </EmptyState>
+          ) : (
+            <ItemsList className="scrollable">
+              {contractsData.filtered.map(({ emp, contract, endDate, diff }) => {
+                const isExpired = diff < 0;
+                const jobTitle =
+                  contract?.jobTitle?.name || contract?.contractJobTitle?.name || "Sin cargo";
+                const initials = getInitials(emp.firstNames, emp.lastNames);
+                const colors = getAvatarColor(emp.firstNames);
+                const contractTypeFormatted = getContractTypeLabel(contract?.contractType);
+
+                return (
+                  <ItemRow
+                    key={`${emp.id}-${contract.id}`}
+                    $dim={isExpired}
+                    onClick={() => navigate(`/empleados/${emp.id}`)}
+                    title="Ver detalle del empleado"
+                  >
+                    <Avatar $bg={colors.bg} $fg={colors.fg}>
+                      {initials}
+                    </Avatar>
+                    <ItemMain>
+                      <ItemName>
+                        {formatNameTitle(`${emp.lastNames} ${emp.firstNames}`)}
+                      </ItemName>
+                      <ItemMeta>
+                        {capitalizeWords(jobTitle)} · {contractTypeFormatted}
+                      </ItemMeta>
+                    </ItemMain>
+                    <ItemRight>
+                      <ItemDate>{formatShortDate(endDate)}</ItemDate>
+                      <ChipBadge
+                        $variant={
+                          isExpired
+                            ? "red-solid"
+                            : diff <= 7
+                            ? "red"
+                            : "gray"
+                        }
+                      >
+                        {isExpired
+                          ? `Venció ${getRelativeDaysText(diff)}`
+                          : getRelativeDaysText(diff)}
+                      </ChipBadge>
+                    </ItemRight>
+                  </ItemRow>
+                );
+              })}
+            </ItemsList>
+          )}
+        </Card>
+
+      </DashboardGrid>
+
+      {/* CUMPLEAÑOS (comentado temporalmente para ubicarlo en otra sección del dashboard)
+         CUMPLEAÑOS (SPAN 4) 
         {canViewBirthdays && (
           <Card id="sec-cumpleanios" className="span-4">
             <CardHeader>
@@ -1029,201 +1307,10 @@ const Dashboard = () => {
             )}
           </Card>
         )}
-      </DashboardGrid>
+      */}
 
-      {/* FILA 2: CONTRATOS POR VENCER + HITOS DE ANTIGÜEDAD */}
+      {/* FILA 2: INGRESOS DE PERSONAL */}
       <DashboardGrid>
-        {/* CONTRATOS POR VENCER (SPAN 6) */}
-        <Card id="sec-contratos-vencer" className="span-6">
-          <CardHeader>
-            <CardTitleGroup>
-              <CardTitle>Contratos por vencer</CardTitle>
-              <CardSubtitle>Contratos a plazo fijo del personal activo</CardSubtitle>
-            </CardTitleGroup>
-
-            <SegmentGroup>
-              <SegmentButton
-                type="button"
-                $active={contractHorizon === 7}
-                onClick={() => setContractHorizon(7)}
-              >
-                7 días
-              </SegmentButton>
-              <SegmentButton
-                type="button"
-                $active={contractHorizon === 30}
-                onClick={() => setContractHorizon(30)}
-              >
-                30 días
-              </SegmentButton>
-              <SegmentButton
-                type="button"
-                $active={contractHorizon === 60}
-                onClick={() => setContractHorizon(60)}
-              >
-                60 días
-              </SegmentButton>
-            </SegmentGroup>
-          </CardHeader>
-
-          {/* Mini cards indicadores: Vencidos y Por Vencer */}
-          <MiniStatsGrid>
-            <MiniStatItem $bg="#fee2e2" $fg="#b91c1c" $border="#fecaca">
-              <span>Vencidos</span>
-              <b>{contractsData.expiredCount}</b>
-            </MiniStatItem>
-            <MiniStatItem $bg="#f1f5f9" $fg="#334155" $border="#e2e8f0">
-              <span>Por vencer ({contractHorizon} días)</span>
-              <b>{contractsData.toExpireCount}</b>
-            </MiniStatItem>
-          </MiniStatsGrid>
-
-          {contractsData.filtered.length === 0 ? (
-            <EmptyState>No hay contratos que venzan en este plazo.</EmptyState>
-          ) : (
-            <ItemsList className="scrollable">
-              {contractsData.filtered.map(({ emp, contract, endDate, diff }) => {
-                const isExpired = diff < 0;
-                const jobTitle =
-                  contract?.jobTitle?.name || contract?.contractJobTitle?.name || "Sin cargo";
-                const initials = getInitials(emp.firstNames, emp.lastNames);
-                const colors = getAvatarColor(emp.firstNames);
-                const contractTypeFormatted = getContractTypeLabel(contract?.contractType);
-
-                return (
-                  <ItemRow
-                    key={emp.id}
-                    $dim={isExpired}
-                    onClick={() => navigate(`/empleados/${emp.id}`)}
-                    title="Ver detalle del empleado"
-                  >
-                    <Avatar $bg={colors.bg} $fg={colors.fg}>
-                      {initials}
-                    </Avatar>
-                    <ItemMain>
-                      <ItemName>
-                        {formatNameTitle(`${emp.lastNames} ${emp.firstNames}`)}
-                      </ItemName>
-                      <ItemMeta>
-                        {capitalizeWords(jobTitle)} · {contractTypeFormatted}
-                      </ItemMeta>
-                    </ItemMain>
-                    <ItemRight>
-                      <ItemDate>{formatShortDate(endDate)}</ItemDate>
-                      <ChipBadge
-                        $variant={
-                          isExpired
-                            ? "red-solid"
-                            : diff <= 7
-                            ? "red"
-                            : "gray"
-                        }
-                      >
-                        {isExpired
-                          ? `Venció ${getRelativeDaysText(diff)}`
-                          : getRelativeDaysText(diff)}
-                      </ChipBadge>
-                    </ItemRight>
-                  </ItemRow>
-                );
-              })}
-            </ItemsList>
-          )}
-        </Card>
-
-        {/* HITOS DE ANTIGÜEDAD (SPAN 6) */}
-        <Card id="sec-hitos-antiguedad" className="span-6">
-          <CardHeader>
-            <CardTitleGroup>
-              <CardTitle>Hitos de antigüedad</CardTitle>
-              <CardSubtitle>
-                Cumplen años de servicio de aquí a 90 días y los últimos 30 días
-              </CardSubtitle>
-            </CardTitleGroup>
-
-            <SegmentGroup>
-              <SegmentButton
-                type="button"
-                $active={seniorityFilter === "todos"}
-                onClick={() => setSeniorityFilter("todos")}
-              >
-                Todos
-              </SegmentButton>
-              <SegmentButton
-                type="button"
-                $active={seniorityFilter === 2}
-                onClick={() => setSeniorityFilter(2)}
-              >
-                2 años
-                <SegmentCount $active={seniorityFilter === 2}>
-                  {seniorityData.count2}
-                </SegmentCount>
-              </SegmentButton>
-              <SegmentButton
-                type="button"
-                $active={seniorityFilter === 5}
-                onClick={() => setSeniorityFilter(5)}
-              >
-                5 años
-                <SegmentCount $active={seniorityFilter === 5}>
-                  {seniorityData.count5}
-                </SegmentCount>
-              </SegmentButton>
-            </SegmentGroup>
-          </CardHeader>
-
-          {seniorityData.filtered.length === 0 ? (
-            <EmptyState>Nadie cumple ese hito en este periodo.</EmptyState>
-          ) : (
-            <ItemsList className="scrollable">
-              {seniorityData.filtered.map(({ emp, years, hireDate, anniversary, diff }) => {
-                const isPassed = diff < 0;
-                const bonusChange =
-                  years === 2 ? "0% → 5%" : years === 5 ? "5% → 11%" : "";
-
-                return (
-                  <ItemRow
-                    key={`${emp.id}-${years}`}
-                    $dim={isPassed}
-                    onClick={() => navigate(`/empleados/${emp.id}`)}
-                    title="Ver detalle del empleado"
-                  >
-                    <HitoBadge $years={years}>
-                      <b>{years}</b>
-                      <i>años</i>
-                    </HitoBadge>
-                    <ItemMain>
-                      <ItemName>
-                        {formatNameTitle(`${emp.lastNames} ${emp.firstNames}`)}
-                      </ItemName>
-                      <ItemMeta>
-                        Ingresó el {formatShortDate(hireDate)} {hireDate.getFullYear()} · bono{" "}
-                        {bonusChange}
-                      </ItemMeta>
-                    </ItemMain>
-                    <ItemRight>
-                      <ItemDate>{formatShortDate(anniversary)}</ItemDate>
-                      <ChipBadge
-                        $variant={
-                          isPassed
-                            ? "gray"
-                            : diff <= 30
-                            ? "blue"
-                            : "blue-soft"
-                        }
-                      >
-                        {isPassed
-                          ? `Cumplió ${getRelativeDaysText(diff)}`
-                          : getRelativeDaysText(diff)}
-                      </ChipBadge>
-                    </ItemRight>
-                  </ItemRow>
-                );
-              })}
-            </ItemsList>
-          )}
-        </Card>
-
         {/* FILA 3: INGRESOS / NUEVOS CONTRATOS (SPAN 12) */}
         <Card id="sec-ingresos" className="span-12">
           <CardHeader>
@@ -1463,9 +1550,9 @@ const Dashboard = () => {
               <IngresosTableScroll>
                 <IngresosRow className="is-head" role="row">
                   <span role="columnheader">Persona</span>
-                  <span role="columnheader">Puesto</span>
+                  <span role="columnheader">Cargo contrato</span>
                   <span role="columnheader">Tipo</span>
-                  <span role="columnheader">Ciudad</span>
+                  <span role="columnheader">Ciudad contrato</span>
                   <span role="columnheader" style={{ textAlign: "right" }}>
                     Fecha
                   </span>
@@ -1535,6 +1622,244 @@ const Dashboard = () => {
             </IngresosTableWrapper>
           </IngresosLayout>
         </Card>
+
+      </DashboardGrid>
+
+      {/* FILA 3: CAMBIOS DE PUESTO + CAMBIOS DE SUCURSAL + HITOS DE ANTIGÜEDAD */}
+      <DashboardGrid>
+        <Card id="sec-cambios-puesto" className="span-4">
+          <CardHeader>
+            <CardTitleGroup>
+              <CardTitle>Cambios de puesto</CardTitle>
+              <CardSubtitle>
+                {jobChanges.length} {jobChanges.length === 1 ? "cambio" : "cambios"} ·{" "}
+                {(recentThreeMonths.find((m) => m.key === jobChangeMonthKey) || recentThreeMonths[2])
+                  ?.fullLabel}
+              </CardSubtitle>
+            </CardTitleGroup>
+
+            <SegmentGroup role="group" aria-label="Mes de cambios de puesto">
+              {recentThreeMonths.map((m) => (
+                <SegmentButton
+                  key={m.key}
+                  type="button"
+                  $active={jobChangeMonthKey === m.key}
+                  onClick={() => setJobChangeMonthKey(m.key)}
+                >
+                  {m.label}
+                </SegmentButton>
+              ))}
+            </SegmentGroup>
+          </CardHeader>
+
+          {jobChanges.length === 0 ? (
+            <EmptyState>
+              No hubo cambios de puesto en{" "}
+              {(recentThreeMonths.find((m) => m.key === jobChangeMonthKey) || recentThreeMonths[2])
+                ?.label.toLowerCase()}
+              .
+            </EmptyState>
+          ) : (
+            <MovementsList>
+              {jobChanges.map((item) => {
+                const avColors = getAvatarColor(item.employeeName || "");
+                const dateObj = parseDateOnly(item.effectiveDate);
+                return (
+                  <MovementRow
+                    key={item.id}
+                    onClick={() => navigate(`/empleados/${item.employeeId}`)}
+                    title="Ver detalle del empleado"
+                  >
+                    <Avatar $bg={avColors.bg} $color={avColors.fg}>
+                      {(() => {
+                        const parts = (item.employeeName || "").trim().split(/\s+/).filter(Boolean);
+                        return parts.length >= 2
+                          ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+                          : (parts[0] || "EM").slice(0, 2).toUpperCase();
+                      })()}
+                    </Avatar>
+                    <MovementMain>
+                      <MovementTop>
+                        <MovementName>{formatNameTitle(item.employeeName)}</MovementName>
+                        {dateObj && (
+                          <MovementDate>
+                            {dateObj.getDate()} {SHORT_MONTHS[dateObj.getMonth()]}{" "}
+                            {dateObj.getFullYear()}
+                          </MovementDate>
+                        )}
+                      </MovementTop>
+                      <MovementDiff>
+                        <span className="from">{capitalizeWords(item.previousLabel)}</span>
+                        <ArrowRight size={14} className="arrow" />
+                        <span className="to">{capitalizeWords(item.newLabel)}</span>
+                      </MovementDiff>
+                    </MovementMain>
+                  </MovementRow>
+                );
+              })}
+            </MovementsList>
+          )}
+        </Card>
+
+        <Card id="sec-cambios-sucursal" className="span-4">
+          <CardHeader>
+            <CardTitleGroup>
+              <CardTitle>Cambios de sucursal</CardTitle>
+              <CardSubtitle>
+                {branchChanges.length}{" "}
+                {branchChanges.length === 1 ? "traslado" : "traslados"} ·{" "}
+                {(
+                  recentThreeMonths.find((m) => m.key === branchChangeMonthKey) ||
+                  recentThreeMonths[2]
+                )?.fullLabel}
+              </CardSubtitle>
+            </CardTitleGroup>
+
+            <SegmentGroup role="group" aria-label="Mes de cambios de sucursal">
+              {recentThreeMonths.map((m) => (
+                <SegmentButton
+                  key={m.key}
+                  type="button"
+                  $active={branchChangeMonthKey === m.key}
+                  onClick={() => setBranchChangeMonthKey(m.key)}
+                >
+                  {m.label}
+                </SegmentButton>
+              ))}
+            </SegmentGroup>
+          </CardHeader>
+
+          {branchChanges.length === 0 ? (
+            <EmptyState>
+              No hubo cambios de sucursal en{" "}
+              {(
+                recentThreeMonths.find((m) => m.key === branchChangeMonthKey) ||
+                recentThreeMonths[2]
+              )?.label.toLowerCase()}
+              .
+            </EmptyState>
+          ) : (
+            <MovementsList>
+              {branchChanges.map((item) => {
+                const avColors = getAvatarColor(item.employeeName || "");
+                const dateObj = parseDateOnly(item.effectiveDate);
+                return (
+                  <MovementRow
+                    key={item.id}
+                    onClick={() => navigate(`/empleados/${item.employeeId}`)}
+                    title="Ver detalle del empleado"
+                  >
+                    <Avatar $bg={avColors.bg} $color={avColors.fg}>
+                      {(() => {
+                        const parts = (item.employeeName || "").trim().split(/\s+/).filter(Boolean);
+                        return parts.length >= 2
+                          ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+                          : (parts[0] || "EM").slice(0, 2).toUpperCase();
+                      })()}
+                    </Avatar>
+                    <MovementMain>
+                      <MovementTop>
+                        <MovementName>{formatNameTitle(item.employeeName)}</MovementName>
+                        {dateObj && (
+                          <MovementDate>
+                            {dateObj.getDate()} {SHORT_MONTHS[dateObj.getMonth()]}{" "}
+                            {dateObj.getFullYear()}
+                          </MovementDate>
+                        )}
+                      </MovementTop>
+                      <MovementDiff>
+                        <span className="from">{capitalizeWords(item.previousLabel)}</span>
+                        <ArrowRight size={14} className="arrow" />
+                        <span className="to">{capitalizeWords(item.newLabel)}</span>
+                      </MovementDiff>
+                    </MovementMain>
+                  </MovementRow>
+                );
+              })}
+            </MovementsList>
+          )}
+        </Card>
+
+        {/* HITOS DE ANTIGÜEDAD (SPAN 4) */}
+        <Card id="sec-hitos-antiguedad" className="span-4">
+          <CardHeader>
+            <CardTitleGroup>
+              <CardTitle>Hitos de antigüedad</CardTitle>
+              <CardSubtitle>
+                {seniorityData.filtered.length}{" "}
+                {seniorityData.filtered.length === 1 ? "hito" : "hitos"} ·{" "}
+                {selectedSeniorityMonth.label} {selectedSeniorityMonth.year}
+              </CardSubtitle>
+            </CardTitleGroup>
+
+            <SegmentGroup role="group" aria-label="Mes de hitos de antigüedad">
+              {contractMonthOptions.map((opt) => (
+                <SegmentButton
+                  key={opt.offset}
+                  type="button"
+                  $active={seniorityMonthOffset === opt.offset}
+                  onClick={() => setSeniorityMonthOffset(opt.offset)}
+                >
+                  {opt.label}
+                </SegmentButton>
+              ))}
+            </SegmentGroup>
+          </CardHeader>
+
+          {seniorityData.filtered.length === 0 ? (
+            <EmptyState>
+              Nadie cumple hitos de antigüedad en {selectedSeniorityMonth.label.toLowerCase()}.
+            </EmptyState>
+          ) : (
+            <ItemsList className="scrollable">
+              {seniorityData.filtered.map(({ emp, years, hireDate, anniversary, diff }) => {
+                const isPassed = diff < 0;
+                const bonusChange =
+                  years === 2 ? "0% → 5%" : years === 5 ? "5% → 11%" : "";
+
+                return (
+                  <ItemRow
+                    key={`${emp.id}-${years}`}
+                    $dim={isPassed}
+                    onClick={() => navigate(`/empleados/${emp.id}`)}
+                    title="Ver detalle del empleado"
+                  >
+                    <HitoBadge $years={years}>
+                      <b>{years}</b>
+                      <i>años</i>
+                    </HitoBadge>
+                    <ItemMain>
+                      <ItemName>
+                        {formatNameTitle(`${emp.lastNames} ${emp.firstNames}`)}
+                      </ItemName>
+                      <ItemMeta>
+                        Ingresó el {formatShortDate(hireDate)} {hireDate.getFullYear()} · bono{" "}
+                        {bonusChange}
+                      </ItemMeta>
+                    </ItemMain>
+                    <ItemRight>
+                      <ItemDate>{formatShortDate(anniversary)}</ItemDate>
+                      <ChipBadge
+                        $variant={
+                          isPassed
+                            ? "gray"
+                            : diff <= 30
+                            ? "blue"
+                            : "blue-soft"
+                        }
+                      >
+                        {isPassed
+                          ? `Cumplió ${getRelativeDaysText(diff)}`
+                          : getRelativeDaysText(diff)}
+                      </ChipBadge>
+                    </ItemRight>
+                  </ItemRow>
+                );
+              })}
+            </ItemsList>
+          )}
+        </Card>
+
       </DashboardGrid>
 
       {intakeTip && (

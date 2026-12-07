@@ -998,3 +998,111 @@ export const ChartTooltip = styled.div`
     font-weight: 600;
   }
 `;
+
+/* Tarjetas de Cambios de Puesto y Sucursal */
+export const MovementsList = styled.ul`
+  list-style: none;
+  margin: 0;
+  padding: 0 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 360px;
+  overflow-y: auto;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 3px;
+  }
+`;
+
+export const MovementRow = styled.li`
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 6px;
+  border-top: 1px solid #f1f5f9;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background 0.12s ease;
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  &:hover {
+    background: #f8fafc;
+  }
+`;
+
+export const MovementMain = styled.div`
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+`;
+
+export const MovementName = styled.p`
+  margin: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: #1e293b;
+  overflow-wrap: anywhere;
+`;
+
+export const MovementTop = styled.div`
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+`;
+
+export const MovementDate = styled.span`
+  color: #64748b;
+  font-size: 11.5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+`;
+
+export const MovementDiff = styled.p`
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+
+  .from {
+    color: #64748b;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    text-decoration: line-through;
+    text-decoration-color: rgba(100, 116, 139, 0.5);
+  }
+
+  .arrow {
+    color: #2f8f5b;
+    flex: none;
+  }
+
+  .to {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1e293b;
+    overflow-wrap: anywhere;
+  }
+`;
+
+export const MovementMeta = styled.p`
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: #64748b;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+`;
