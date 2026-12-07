@@ -652,3 +652,349 @@ export const EmptyState = styled.p`
   font-size: 13px;
   margin: 0;
 `;
+
+/* TARJETAS DE INGRESOS / NUEVOS CONTRATOS */
+export const MonthFilterBar = styled.div`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+`;
+
+export const MonthSelect = styled.select`
+  height: 32px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e293b;
+  border-radius: 9px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease;
+
+  &:hover,
+  &:focus {
+    border-color: #2f573c;
+  }
+`;
+
+export const LegendRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+`;
+
+export const FilterPillCount = styled.span`
+  font-size: 10.5px;
+  background: #e2e8f0;
+  color: #475569;
+  border-radius: 999px;
+  padding: 0 7px;
+  font-variant-numeric: tabular-nums;
+`;
+
+export const FilterPill = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid ${({ $active, $accent }) => ($active ? $accent || "#2f573c" : "#e2e8f0")};
+  background: ${({ $active, $activeBg }) => ($active ? $activeBg || "#e6f1ea" : "#ffffff")};
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: ${({ $active }) => ($active ? 600 : 500)};
+  color: ${({ $active }) => ($active ? "#1e293b" : "#64748b")};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    border-color: ${({ $accent }) => $accent || "#2f573c"};
+    color: #1e293b;
+  }
+
+  ${FilterPillCount} {
+    background: ${({ $active, $accent }) => ($active ? $accent || "#2f573c" : "#e2e8f0")};
+    color: ${({ $active }) => ($active ? "#ffffff" : "#475569")};
+  }
+`;
+
+export const FilterDot = styled.i`
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: ${({ $color }) => $color || "#2f8f5b"};
+  opacity: ${({ $dim }) => ($dim ? 0.45 : 1)};
+  flex: none;
+`;
+
+export const IngresosLayout = styled.div`
+  display: grid;
+  grid-template-columns: minmax(270px, 345px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+
+  @media (max-width: 1180px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+`;
+
+export const IngresosChartBox = styled.div`
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  @media (max-width: 1180px) {
+    max-width: 480px;
+  }
+`;
+
+export const IngresosCaption = styled.p`
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #64748b;
+  margin: 0;
+`;
+
+export const IngresosNote = styled.p`
+  color: #64748b;
+  font-size: 11.5px;
+  margin: 0;
+`;
+
+export const IngresosChartSvg = styled.svg`
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+
+  .grid-l {
+    stroke: #e2e8f0;
+    stroke-width: 1;
+  }
+
+  .ax {
+    fill: #64748b;
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ax-on {
+    fill: #1e293b;
+    font-weight: 700;
+  }
+
+  .ax-val {
+    fill: #1e293b;
+    font-weight: 600;
+  }
+
+  .col {
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+  }
+
+  .col.is-off {
+    opacity: 0.38;
+  }
+
+  .col.is-off:hover {
+    opacity: 0.78;
+  }
+
+  .col-bg {
+    fill: #f1f5f9;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+
+  .col:hover .col-bg {
+    opacity: 1;
+  }
+`;
+
+export const IngresosTableWrapper = styled.div`
+  min-width: 0;
+`;
+
+export const IngresosTableScroll = styled.div`
+  max-height: 372px;
+  overflow-y: auto;
+  padding-right: 4px;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 3px;
+  }
+`;
+
+export const IngresosRow = styled.div`
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.8fr) 96px minmax(0, 1.1fr) 104px;
+  align-items: center;
+  column-gap: 14px;
+  padding: 10px 8px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 12.5px;
+  cursor: ${({ $clickable }) => ($clickable ? "pointer" : "default")};
+  transition: background 0.12s ease;
+
+  &:hover {
+    background: ${({ $clickable }) => ($clickable ? "#f8fafc" : "transparent")};
+  }
+
+  &.is-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #ffffff;
+    border-top: 0;
+    border-bottom: 1px solid #e2e8f0;
+    padding-top: 4px;
+    padding-bottom: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: #64748b;
+    cursor: default;
+
+    &:hover {
+      background: #ffffff;
+    }
+  }
+
+  &.is-head + & {
+    border-top: 0;
+  }
+
+  @media (max-width: 900px) {
+    &.is-head {
+      display: none;
+    }
+
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "p f"
+      "pu t"
+      "c c";
+    row-gap: 6px;
+    padding: 12px 4px;
+  }
+`;
+
+export const IngresosPersonCell = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+
+  @media (max-width: 900px) {
+    grid-area: p;
+  }
+`;
+
+export const IngresosPersonText = styled.span`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  b {
+    font-weight: 600;
+    color: #1e293b;
+    overflow-wrap: anywhere;
+  }
+
+  i {
+    font-style: normal;
+    font-size: 11px;
+    color: #64748b;
+  }
+`;
+
+export const IngresosRoleCell = styled.span`
+  color: #334155;
+  overflow-wrap: anywhere;
+
+  @media (max-width: 900px) {
+    grid-area: pu;
+  }
+`;
+
+export const IngresosTypeCell = styled.span`
+  @media (max-width: 900px) {
+    grid-area: t;
+    justify-self: end;
+  }
+`;
+
+export const IngresosCityCell = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #475569;
+  font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  @media (max-width: 900px) {
+    grid-area: c;
+  }
+`;
+
+export const IngresosDateCell = styled.span`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #475569;
+  font-size: 12px;
+
+  @media (max-width: 900px) {
+    grid-area: f;
+  }
+`;
+
+export const ChartTooltip = styled.div`
+  position: fixed;
+  z-index: 60;
+  background: #1b2a22;
+  color: #f4f6f3;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  max-width: 220px;
+
+  b {
+    font-weight: 600;
+    margin-bottom: 1px;
+  }
+
+  span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tip-total {
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    margin-top: 3px;
+    padding-top: 3px;
+    font-weight: 600;
+  }
+`;
