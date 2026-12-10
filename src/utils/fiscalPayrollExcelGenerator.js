@@ -376,7 +376,7 @@ export const exportFiscalPayrollExcel = async ({
         "",
         1,
         3,
-        "",
+        1,
         5,
         formatContractJobTitle(emp),
         1,
