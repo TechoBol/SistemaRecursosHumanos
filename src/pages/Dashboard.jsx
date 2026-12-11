@@ -86,6 +86,7 @@ import {
   IngresosPersonText,
   IngresosRoleCell,
   IngresosTypeCell,
+  IngresosBranchCell,
   IngresosCityCell,
   IngresosDateCell,
   ChartTooltip,
@@ -688,10 +689,11 @@ const Dashboard = () => {
           firstNames: emp.firstNames || "",
           lastNames: emp.lastNames || "",
           fullName,
-          company: contract.contractCompany?.name || "-",
+          company: contract.consolidatedCompany?.name || "-",
           role: contract.contractJobTitle?.name || "Sin cargo",
           type,
-          city: contract.city?.name || "Sin ciudad",
+          branch: contract.branch?.name || "Sin sucursal",
+          city: contract.branch?.city?.name || "Sin ciudad",
           hireDate,
           isFirstContract: hireDate.getTime() === earliestTime,
         });
@@ -1552,7 +1554,8 @@ const Dashboard = () => {
                   <span role="columnheader">Persona</span>
                   <span role="columnheader">Cargo contrato</span>
                   <span role="columnheader">Tipo</span>
-                  <span role="columnheader">Ciudad contrato</span>
+                  <span role="columnheader">Sucursal</span>
+                  <span role="columnheader">Ciudad sucursal</span>
                   <span role="columnheader" style={{ textAlign: "right" }}>
                     Fecha
                   </span>
@@ -1599,6 +1602,10 @@ const Dashboard = () => {
                             {item.type}
                           </ChipBadge>
                         </IngresosTypeCell>
+
+                        <IngresosBranchCell role="cell">
+                          {capitalizeWords(item.branch)}
+                        </IngresosBranchCell>
 
                         <IngresosCityCell role="cell">
                           <MapPin size={13} />

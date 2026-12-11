@@ -838,9 +838,9 @@ export const IngresosTableScroll = styled.div`
 
 export const IngresosRow = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.8fr) 96px minmax(0, 1.1fr) 104px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.5fr) 90px minmax(0, 1.1fr) minmax(0, 1fr) 96px;
   align-items: center;
-  column-gap: 14px;
+  column-gap: 12px;
   padding: 10px 8px;
   border-top: 1px solid #f1f5f9;
   font-size: 12.5px;
@@ -885,7 +885,7 @@ export const IngresosRow = styled.div`
     grid-template-areas:
       "p f"
       "pu t"
-      "c c";
+      "s c";
     row-gap: 6px;
     padding: 12px 4px;
   }
@@ -933,6 +933,17 @@ export const IngresosTypeCell = styled.span`
   @media (max-width: 900px) {
     grid-area: t;
     justify-self: end;
+  }
+`;
+
+export const IngresosBranchCell = styled.span`
+  color: #475569;
+  font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  @media (max-width: 900px) {
+    grid-area: s;
   }
 `;
 
