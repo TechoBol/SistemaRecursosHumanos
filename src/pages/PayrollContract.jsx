@@ -1,13 +1,12 @@
 import { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Eye, ChevronRight, Calendar, FileDown, FileSpreadsheet, CheckCircle2, Lock, FileText } from "lucide-react";
+import { Search, Eye, ChevronRight, Calendar, FileDown, CheckCircle2, Lock, FileText } from "lucide-react";
 import Swal from "sweetalert2";
 import DataTable from "../components/table/DataTable";
 import PayrollDetailModal from "../components/modals/PayrollDetailModal";
 import { useCompanies } from "../hooks/useCompanies";
 import { usePayrolls } from "../hooks/usePayrolls";
 import { exportFiscalPayrollPdf } from "../utils/fiscalPayrollPdfGenerator";
-import { exportFiscalPayrollExcel } from "../utils/fiscalPayrollExcelGenerator";
 import { exportPaymentSlipsPdf } from "../utils/paymentSlipPdfGenerator";
 import { usePermissions } from "../hooks/usePermissions";
 import { errorToast, successToast } from "../services/toasts";
@@ -85,7 +84,6 @@ const PayrollContract = () => {
   const [selectedPayrollForCalculation, setSelectedPayrollForCalculation] = useState(null);
   const [isCalculationModalOpen, setIsCalculationModalOpen] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-  const [isGeneratingExcel, setIsGeneratingExcel] = useState(false);
   const { canFinalizePayroll } = usePermissions();
 
   // Anios disponibles
@@ -261,28 +259,6 @@ const PayrollContract = () => {
     } catch (err) {
       console.error("Error:", err);
       setIsGeneratingPdf(false);
-    }
-  };
-
-  const handleExportExcel = async () => {
-    if (!filteredRows || filteredRows.length === 0) {
-      errorToast("No hay registros en la planilla para generar el Excel.");
-      return;
-    }
-    try {
-      setIsGeneratingExcel(true);
-      await exportFiscalPayrollExcel({
-        payrolls: filteredRows,
-        company: activeCompany,
-        periodMonth: selectedMonth,
-        periodYear: selectedYear,
-      });
-      successToast("Excel generado exitosamente.");
-    } catch (err) {
-      console.error("Error al generar el Excel de planilla:", err);
-      errorToast("Ocurrió un error al generar el documento Excel.");
-    } finally {
-      setIsGeneratingExcel(false);
     }
   };
 
@@ -606,36 +582,10 @@ const PayrollContract = () => {
 
             <ActionSecondaryButton
               type="button"
-              onClick={handleExportExcel}
-              disabled={
-                isLoading ||
-                isGeneratingExcel ||
-                isGeneratingPdf ||
-                !filteredRows ||
-                filteredRows.length === 0
-              }
-              title="Descargar planilla fiscal en formato Excel"
-            >
-              {isGeneratingExcel ? (
-                <>
-                  <LoadingSpinner />
-                  <span>Generando Excel...</span>
-                </>
-              ) : (
-                <>
-                  <FileSpreadsheet size={18} />
-                  <span>Exportar Excel</span>
-                </>
-              )}
-            </ActionSecondaryButton>
-
-            <ActionSecondaryButton
-              type="button"
               onClick={handleExportPdf}
               disabled={
                 isLoading ||
                 isGeneratingPdf ||
-                isGeneratingExcel ||
                 !filteredRows ||
                 filteredRows.length === 0
               }
