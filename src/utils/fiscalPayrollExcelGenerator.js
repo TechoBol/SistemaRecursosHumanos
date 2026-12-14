@@ -167,7 +167,7 @@ export const exportFiscalPayrollExcel = async ({
   const companyTaxId = company?.taxId || "";
   const roeNumber = company?.roeNumber || "-";
   const theme = getPayrollTheme(companyName);
-  const monthName = (MONTH_NAMES[(periodMonth || 1) - 1] || "MES").toUpperCase();
+  const monthName = (MONTH_NAMES[Number(periodMonth)] || "MES").toUpperCase();
   const timestamp = getFormattedUpdateTimestamp();
 
   const colors = {
