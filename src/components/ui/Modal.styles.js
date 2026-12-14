@@ -145,13 +145,10 @@ export const ModalSectionTitle = styled.h3`
 
 export const FormGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(
-    ${({ $columns = 2 }) => $columns},
-    minmax(0, 1fr)
-  );
-  gap: 18px 24px;
+  grid-template-columns: ${({ $columns = 2, $template }) => $template || `repeat(${$columns}, minmax(0, 1fr))`};
+  gap: ${({ $compact }) => $compact ? "10px 16px" : "18px 24px"};
   & + & {
-    margin-top: 18px;
+    margin-top: ${({ $compact }) => $compact ? "12px" : "18px"};
   }
   @media (max-width: 560px) {
     grid-template-columns: 1fr;
@@ -214,8 +211,9 @@ export const FormInput = styled.input`
 
 export const FormTextarea = styled.textarea`
   ${controlStyles}
-  min-height: 78px;
-  padding: 10px 12px;
+  min-height: ${({ $compact }) => $compact ? "40px" : "78px"};
+  padding: ${({ $compact }) => $compact ? "9px 12px" : "10px 12px"};
+  box-sizing: border-box;
   line-height: 1.4;
   resize: vertical;
 `;

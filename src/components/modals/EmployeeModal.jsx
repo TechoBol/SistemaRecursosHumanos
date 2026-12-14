@@ -38,6 +38,7 @@ import {
   ModalChevron,
   ModalAccordionBody,
   ModalAlert,
+  FormTextarea,
 } from "../ui/Modal.styles";
 
 const INITIAL_CONTRACT = {
@@ -51,6 +52,8 @@ const INITIAL_CONTRACT = {
   jobTitleId: "",
   contractDate: "",
   endDate: "",
+  terminationReason: "Culminación de servicio",
+  terminationObservation: "",
   baseSalary: "",
 };
 
@@ -140,6 +143,11 @@ const EmployeeModal = ({
           jobTitleId: c.jobTitleId ? String(c.jobTitleId) : "",
           contractDate: c.hireDate ? c.hireDate.split("T")[0] : "",
           endDate: c.endDate ? c.endDate.split("T")[0] : "",
+          terminationReason:
+            c.terminationType === "DISMISSAL"
+              ? "Desvinculación"
+              : "Culminación de servicio",
+          terminationObservation: c.terminationObservation ?? "",
           baseSalary: c.baseSalary !== undefined ? String(c.baseSalary) : "",
           isActive: c.isActive !== undefined ? c.isActive : true,
         }));
@@ -292,6 +300,7 @@ const EmployeeModal = ({
 
     setErrors(nextErrors);
 
+
     if (Object.keys(nextErrors).length > 0) {
       const firstErrorKey = Object.keys(nextErrors).find((k) => k.startsWith("contract_"));
       if (firstErrorKey) {
@@ -326,6 +335,14 @@ const EmployeeModal = ({
       jobTitleId: primaryContract.jobTitleId,
       contractDate: primaryContract.contractDate,
       endDate: primaryContract.endDate || null,
+      terminationType: !primaryContract.endDate
+        ? "INDEFINITE"
+        : primaryContract.terminationReason === "Desvinculación"
+        ? "DISMISSAL"
+        : "SERVICE_COMPLETION",
+      terminationObservation: primaryContract.endDate
+        ? primaryContract.terminationObservation?.trim() || null
+        : null,
       baseSalary: primaryContract.baseSalary,
       // Array completo de contratos
       contracts: contracts.map((c) => {
@@ -342,6 +359,14 @@ const EmployeeModal = ({
           jobTitleId: c.jobTitleId,
           contractDate: c.contractDate,
           endDate: c.endDate || null,
+          terminationType: !c.endDate
+            ? "INDEFINITE"
+            : c.terminationReason === "Desvinculación"
+            ? "DISMISSAL"
+            : "SERVICE_COMPLETION",
+          terminationObservation: c.endDate
+            ? c.terminationObservation?.trim() || null
+            : null,
           baseSalary: c.baseSalary,
           status: contractStat.isActive ? "ACTIVE" : "ENDED",
           isActive: contractStat.isActive,
@@ -868,6 +893,37 @@ const EmployeeModal = ({
                             )}
                           </FormField>
                         </FormGrid>
+
+                        {Boolean(c.endDate) && (
+                          <FormGrid $columns={2} $template="minmax(0, 1fr) minmax(0, 2fr)" $compact>
+                            <FormField>
+                              <FormLabel htmlFor={`terminationReason_${idx}`}>
+                                Tipo de finalización
+                              </FormLabel>
+                              <FormSelect
+                                id={`terminationReason_${idx}`}
+                                value={c.terminationReason || "Culminación de servicio"}
+                                onChange={(e) => handleContractChange(idx, "terminationReason", e.target.value)}
+                              >
+                                <option value="Culminación de servicio">Culminación de servicio</option>
+                                <option value="Desvinculación">Desvinculación</option>
+                              </FormSelect>
+                            </FormField>
+                            <FormField>
+                              <FormLabel htmlFor={`terminationObs_${idx}`}>
+                                Observación (opcional)
+                              </FormLabel>
+                              <FormTextarea
+                                id={`terminationObs_${idx}`}
+                                $compact
+                                rows={1}
+                                placeholder="Añadir una observación..."
+                                value={c.terminationObservation || ""}
+                                onChange={(e) => handleContractChange(idx, "terminationObservation", e.target.value)}
+                              />
+                            </FormField>
+                          </FormGrid>
+                        )}
                       </ModalAccordionBody>
                     )}
                   </ModalAccordionCard>

@@ -14,6 +14,11 @@ export const logInAuth = async (email: string, password: string) => {
       }
     );
 
+    if (response.status === 429) {
+      errorToast("Demasiados intentos fallidos. Intenta nuevamente en unos minutos.");
+      return null;
+    }
+
     if (!response.ok) {
       errorToast("Correo o contraseña incorrectos.");
       return null;

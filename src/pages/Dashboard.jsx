@@ -189,13 +189,26 @@ const getRelativeDaysText = (days) => {
 const getContractTypeLabel = (contractType) => {
   switch (contractType) {
     case "INDEFINITE":
-      return "Indefinido";
+      return "Fiscal";
     case "CONSULTING":
       return "Consultor";
     case "PROMOTER":
       return "Promotor";
     default:
       return "Contrato";
+  }
+};
+
+const getTerminationTypeLabel = (terminationType) => {
+  switch (terminationType) {
+    case "SERVICE_COMPLETION":
+      return "Culminación de servicio";
+    case "DISMISSAL":
+      return "Desvinculación";
+    case "INDEFINITE":
+      return "Indefinido";
+    default:
+      return null;
   }
 };
 
@@ -435,17 +448,6 @@ const Dashboard = () => {
         ) {
           return;
         }
-
-        // Si el empleado ya tiene un contrato posterior vigente (renovado/indefinido), no alertar como vencido
-        const hasNewerReplacement = validContracts.some((other) => {
-          if (other.id === contract.id) return false;
-          const otherHire = parseDateOnly(other.hireDate);
-          if (otherHire && otherHire >= end) return true;
-          if (!other.endDate && getContractStatus(other).isActive) return true;
-          return false;
-        });
-
-        if (hasNewerReplacement) return;
 
         const type =
           contract.contractType === "CONSULTING"
@@ -1163,6 +1165,7 @@ const Dashboard = () => {
                 const initials = getInitials(emp.firstNames, emp.lastNames);
                 const colors = getAvatarColor(emp.firstNames);
                 const contractTypeFormatted = getContractTypeLabel(contract?.contractType);
+                const terminationLabel = getTerminationTypeLabel(contract?.terminationType);
 
                 return (
                   <ItemRow
@@ -1180,6 +1183,7 @@ const Dashboard = () => {
                       </ItemName>
                       <ItemMeta>
                         {capitalizeWords(jobTitle)} · {contractTypeFormatted}
+                        {terminationLabel ? ` · ${terminationLabel}` : ""}
                       </ItemMeta>
                     </ItemMain>
                     <ItemRight>
