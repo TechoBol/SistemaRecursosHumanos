@@ -8,43 +8,43 @@ import autoTable from "jspdf-autotable";
 
 
 const COLORS = {
-  primary: [51, 99, 66],         // Verde oscuro del título
-  primaryDark: [34, 67, 45],
+  primary: [32, 53, 81],
+  primaryDark: [32, 53, 81],
 
-  headerLight: [180, 210, 188],
-  employeeBg: [250, 252, 250], //[250, 252, 250]
+  headerLight: [214, 223, 234],
+  employeeBg: [243, 245, 248],
   alternate: [255, 255, 255],
 
-  text: [36, 48, 42],
-  muted: [105, 116, 110],
-  border: [218, 225, 220],
+  text: [52, 61, 73],
+  muted: [107, 117, 131],
+  border: [217, 223, 231],
   white: [255, 255, 255],
 
-  periodBg: [246, 249, 247],
-  periodBorder: [197, 217, 202],
+  periodBg: [244, 247, 250],
+  periodBorder: [205, 215, 228],
 
   falta: {
-    bg: [255, 233, 234],
-    text: [195, 39, 48],
-    border: [255, 164, 170],
+    bg: [250, 235, 236],
+    text: [170, 53, 65],
+    border: [230, 192, 197],
   },
 
   permiso: {
-    bg: [221, 249, 230],
-    text: [0, 125, 54],
-    border: [167, 233, 187],
+    bg: [237, 245, 239],
+    text: [50, 104, 73],
+    border: [195, 217, 201],
   },
 
   anticipo: {
-    bg: [244, 234, 255],
-    text: [118, 39, 185],
-    border: [219, 190, 249],
+    bg: [243, 237, 250],
+    text: [113, 82, 141],
+    border: [216, 204, 231],
   },
 
   vacaciones: {
-    bg: [228, 236, 255],
-    text: [33, 82, 193],
-    border: [187, 207, 255],
+    bg: [233, 239, 248],
+    text: [49, 92, 152],
+    border: [192, 207, 230],
   },
 };
 
@@ -66,7 +66,7 @@ const MONTHS = [
 
 const PAGE = {
   margin: 12,
-  top: 28,
+  top: 12,
   bottom: 18,
   gap: 9,
 };
@@ -208,7 +208,6 @@ const employeeCells = (
       valign: "middle",
       fontStyle: "bold",
       textColor: COLORS.primaryDark,
-      fillColor: COLORS.employeeBg,
     },
   },
   {
@@ -219,7 +218,6 @@ const employeeCells = (
       valign: "middle",
       fontStyle: "bold",
       textColor: COLORS.primaryDark,
-      fillColor: COLORS.employeeBg,
       cellPadding: {
         top: 2,
         bottom: 2,
@@ -261,6 +259,10 @@ const buildIncidentRows = (employees) => {
     if (!items.length) return;
 
     number++;
+    const groupFill =
+      number % 2 === 0
+        ? COLORS.employeeBg
+        : COLORS.alternate;
 
     items.forEach((item, index) => {
       const category = item.pdfCategory;
@@ -324,7 +326,15 @@ const buildIncidentRows = (employees) => {
         }
       );
 
-      rows.push(row);
+      rows.push(
+        row.map((cell) => ({
+          ...cell,
+          styles: {
+            fillColor: groupFill,
+            ...cell.styles,
+          },
+        }))
+      );
     });
   });
 
@@ -349,6 +359,10 @@ const buildVacationRows = (employees) => {
     if (!vacations.length) return;
 
     number++;
+    const groupFill =
+      number % 2 === 0
+        ? COLORS.employeeBg
+        : COLORS.alternate;
 
     vacations.forEach((vacation, index) => {
       const row =
@@ -391,7 +405,15 @@ const buildVacationRows = (employees) => {
         }
       );
 
-      rows.push(row);
+      rows.push(
+        row.map((cell) => ({
+          ...cell,
+          styles: {
+            fillColor: groupFill,
+            ...cell.styles,
+          },
+        }))
+      );
     });
   });
 
@@ -408,6 +430,7 @@ const buildTableTitle = (title, colSpan) => ({
   styles: {
     fillColor: COLORS.primary,
     textColor: COLORS.white,
+    lineColor: COLORS.primary,
     fontStyle: "bold",
     fontSize: 9.3,
     halign: "center",
@@ -497,90 +520,8 @@ const tableStyles = {
     },
   },
 
-  alternateRowStyles: {
-    fillColor: COLORS.alternate,
-  },
-
   rowPageBreak: "avoid",
   showHead: "everyPage",
-};
-
-/* =====================================================
-   INDICADOR DEL MES
-===================================================== */
-
-const drawPeriodBadge = (doc, month, year) => {
-  const pageWidth =
-    doc.internal.pageSize.getWidth();
-
-  const width = 47;
-  const height = 10;
-  const x =
-    pageWidth - PAGE.margin - width;
-  const y = 10;
-
-  doc.setFillColor(...COLORS.periodBg);
-  doc.setDrawColor(...COLORS.periodBorder);
-  doc.setLineWidth(0.3);
-
-  doc.roundedRect(
-    x,
-    y,
-    width,
-    height,
-    4,
-    4,
-    "FD"
-  );
-
-  // Calendario
-  const iconX = x + 4;
-  const iconY = y + 2.5;
-
-  doc.setDrawColor(...COLORS.primary);
-  doc.setLineWidth(0.35);
-
-  doc.roundedRect(
-    iconX,
-    iconY,
-    5.3,
-    5,
-    0.6,
-    0.6,
-    "D"
-  );
-
-  doc.line(
-    iconX,
-    iconY + 1.7,
-    iconX + 5.3,
-    iconY + 1.7
-  );
-
-  doc.line(
-    iconX + 1.3,
-    iconY - 0.7,
-    iconX + 1.3,
-    iconY + 0.8
-  );
-
-  doc.line(
-    iconX + 4,
-    iconY - 0.7,
-    iconX + 4,
-    iconY + 0.8
-  );
-
-  // Mes y año
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.4);
-  doc.setTextColor(...COLORS.primaryDark);
-
-  doc.text(
-    `${month} ${year}`,
-    x + 12,
-    y + 6.3
-  );
 };
 
 /* =====================================================
@@ -678,9 +619,6 @@ const drawFooters = (doc, month, year) => {
 
   for (let page = 1; page <= totalPages; page++) {
     doc.setPage(page);
-
-    // Mes visible en cada página
-    drawPeriodBadge(doc, month, year);
 
     const y = pageHeight - 9;
 
