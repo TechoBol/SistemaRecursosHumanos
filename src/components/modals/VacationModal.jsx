@@ -7,10 +7,12 @@ import {
   FormGrid,
   FormInput,
   FormLabel,
+  FormSelect,
   FormTextarea,
   InputIconButton,
   InputIconContainer,
   ModalActions,
+  ModalAlert,
   ModalCloseButton,
   ModalContainer,
   ModalContent,
@@ -25,12 +27,20 @@ import {
 } from "../ui/Modal.styles";
 
 const INITIAL_FORM = {
+  contractId: "",
   type: "days",
   startDate: "",
   endDate: "",
   days: "",
   amount: "",
   notes: "",
+};
+
+const formatShortDate = (dateValue) => {
+  if (!dateValue) return "-";
+  const parts = String(dateValue).split("T")[0].split("-");
+  if (parts.length !== 3) return dateValue;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 };
 
 // Función auxiliar para calcular días entre dos fechas (inclusive)
@@ -49,6 +59,7 @@ const VacationModal = ({
   isOpen,
   record = null,
   mode = "create",
+  balanceData = null,
   onClose,
   onSubmit,
 }) => {
@@ -64,8 +75,21 @@ const VacationModal = ({
     if (!isOpen) {
       return;
     }
+    const contractBalances = balanceData?.contractBalances || [];
+    const defaultContract =
+      contractBalances.find((b) => b.isActive && b.availableDays > 0) ||
+      contractBalances.find((b) => b.availableDays > 0) ||
+      balanceData?.activeBalance ||
+      contractBalances[0] ||
+      null;
+
     if (isEditMode && record) {
       setFormData({
+        contractId: record.contractId
+          ? String(record.contractId)
+          : defaultContract?.contractId
+          ? String(defaultContract.contractId)
+          : "",
         type: record.type ?? "days",
         startDate: record.startDate ?? "",
         endDate: record.endDate ?? "",
@@ -74,10 +98,13 @@ const VacationModal = ({
         notes: record.notes ?? "",
       });
     } else {
-      setFormData(INITIAL_FORM);
+      setFormData({
+        ...INITIAL_FORM,
+        contractId: defaultContract?.contractId ? String(defaultContract.contractId) : "",
+      });
     }
     setErrors({});
-  }, [isOpen, isEditMode, record]);
+  }, [isOpen, isEditMode, record, balanceData]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -173,6 +200,29 @@ const VacationModal = ({
     input.focus();
   };
 
+  const contractBalances = balanceData?.contractBalances || [];
+  const selectedContractBalance =
+    contractBalances.find((b) => String(b.contractId) === String(formData.contractId)) ||
+    balanceData?.activeBalance ||
+    contractBalances[0] ||
+    null;
+
+  const isSameContractOnEdit =
+    isEditMode &&
+    record &&
+    selectedContractBalance &&
+    Number(record.contractId || selectedContractBalance.contractId) ===
+      Number(selectedContractBalance.contractId);
+
+  const effectiveAvailableDays = selectedContractBalance
+    ? Number(
+        (
+          Number(selectedContractBalance.availableDays || 0) +
+          (isSameContractOnEdit ? Number(record.days || 0) : 0)
+        ).toFixed(2)
+      )
+    : 0;
+
   const handleSubmit = (event) => {
     event.preventDefault();
     const nextErrors = {};
@@ -180,6 +230,12 @@ const VacationModal = ({
     const parsedDays = Number(formData.days);
     if (!formData.days || isNaN(parsedDays) || parsedDays <= 0) {
       nextErrors.days = "Ingresa una cantidad de días válida.";
+    } else if (selectedContractBalance) {
+      if (effectiveAvailableDays <= 0) {
+        nextErrors.days = "Este contrato no tiene días de vacaciones disponibles.";
+      } else if (parsedDays > effectiveAvailableDays) {
+        nextErrors.days = `Solo dispones de ${effectiveAvailableDays} días en este contrato.`;
+      }
     }
 
     if (!formData.startDate) {
@@ -205,6 +261,7 @@ const VacationModal = ({
     }
 
     const normalizedData = {
+      contractId: formData.contractId ? Number(formData.contractId) : undefined,
       type: formData.type,
       startDate: formData.startDate,
       endDate: formData.type === "days" ? formData.endDate : null,
@@ -248,7 +305,45 @@ const VacationModal = ({
         <ModalForm onSubmit={handleSubmit}>
           <ModalContent>
             <ModalSection $compact>
+              {selectedContractBalance && (
+                <ModalAlert
+                  style={{
+                    background: effectiveAvailableDays > 0 ? "#eef8f2" : "#fef2f2",
+                    borderColor: effectiveAvailableDays > 0 ? "#bbf7d0" : "#fecaca",
+                    color: effectiveAvailableDays > 0 ? "#166534" : "#b91c1c",
+                  }}
+                >
+                  <span>
+                    Saldo disponible: <strong>{effectiveAvailableDays} días</strong>
+                    {selectedContractBalance.earnedDays > 0
+                      ? ` (${selectedContractBalance.earnedDays} acumulados)`
+                      : selectedContractBalance.nextAccrualDate
+                      ? ` · Cumple 1 año el ${formatShortDate(selectedContractBalance.nextAccrualDate)}`
+                      : ""}
+                  </span>
+                </ModalAlert>
+              )}
+
               <FormGrid $columns={1}>
+                {contractBalances.length > 1 && (
+                  <FormField>
+                    <FormLabel htmlFor="vacation-contract-id">Contrato Fiscal</FormLabel>
+                    <FormSelect
+                      id="vacation-contract-id"
+                      name="contractId"
+                      value={formData.contractId}
+                      onChange={handleChange}
+                    >
+                      {contractBalances.map((cb) => (
+                        <option key={cb.contractId} value={String(cb.contractId)}>
+                          {cb.contractCompanyName} (Ingreso {formatShortDate(cb.hireDate)}) —{" "}
+                          {cb.availableDays} días disp.
+                        </option>
+                      ))}
+                    </FormSelect>
+                  </FormField>
+                )}
+
                 {/* Selector de Tipo (Día libre / Efectivo) */}
                 <FormField>
                   <FormLabel>Tipo de vacación</FormLabel>

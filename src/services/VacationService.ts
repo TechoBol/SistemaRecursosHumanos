@@ -59,6 +59,31 @@ export const getVacationsApi = async (token: string, employeeId: number) => {
   }
 };
 
+/* OBTENER SALDO DE VACACIONES DE UN EMPLEADO */
+export const getVacationBalanceApi = async (token: string, employeeId: number) => {
+  try {
+    const response = await fetch(
+      `${import.meta.env.VITE_API_DOMAIN}/vacation/balance/${employeeId}`,
+      {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      return null;
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error("Error al obtener saldo de vacaciones:", error);
+    return null;
+  }
+};
+
 /* CREAR REGISTRO DE VACACION */
 export const createVacationApi = async (token: string, employeeId: number, vacationData: any) => {
   try {
