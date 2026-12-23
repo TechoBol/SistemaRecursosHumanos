@@ -90,11 +90,12 @@ const parseRecordDate = (dateStr) => {
 const VacationsInformation = ({ employee }) => {
   const { fullName } = useLoginStore();
   const { canModify } = usePermissions();
-  const { vacations: records = [], addVacation, updateVacation, deleteVacation } = useVacations(employee?.id);
+  const { vacations: records = [], balance, addVacation, updateVacation, deleteVacation } = useVacations(employee?.id);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState("create");
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedContractId, setSelectedContractId] = useState("");
   const currentYear = new Date().getFullYear();
   const currentMonthNum = new Date().getMonth() + 1; // 1-12
 
@@ -184,11 +185,55 @@ const VacationsInformation = ({ employee }) => {
     );
   }, [currentMonthRecords]);
 
+  const hasFiscalContract = Boolean(balance?.hasFiscalContract);
+  const activeBalance = balance?.activeBalance || null;
+  const contractBalances = balance?.contractBalances || [];
+  const selectedBalance =
+    contractBalances.find((b) => String(b.contractId) === String(selectedContractId)) ||
+    activeBalance;
+
+  const hasAnyAvailableVacation =
+    hasFiscalContract && contractBalances.some((b) => Number(b.availableDays) > 0);
+
+  const contractPeriodText = selectedBalance
+    ? `${selectedBalance.contractCompanyName || "Fiscal"} (${formatDateDisplay(
+        selectedBalance.hireDate
+      )}${selectedBalance.endDate ? ` - ${formatDateDisplay(selectedBalance.endDate)}` : " - Vigente"})`
+    : "";
+
+  const availableDaysHint = !hasFiscalContract
+    ? "Solo aplica a contratos Fiscales"
+    : !selectedBalance
+    ? ""
+    : selectedBalance.completedYears === 0
+    ? `${contractPeriodText}${
+        selectedBalance.nextAccrualDate
+          ? ` · Disponible desde ${formatDateDisplay(selectedBalance.nextAccrualDate)}`
+          : " · Contrato finalizado sin cumplir 1 año"
+      }`
+    : `${contractPeriodText} · ${selectedBalance.earnedDays} acum. · ${selectedBalance.usedDays} tomados${
+        selectedBalance.nextAccrualDate
+          ? ` · +15 el ${formatDateDisplay(selectedBalance.nextAccrualDate)}`
+          : ""
+      }`;
+
   const metrics = useMemo(
     () => [
       {
+        id: "available",
+        label: "Días disponibles",
+        value: !hasFiscalContract
+          ? "No aplica"
+          : `${selectedBalance?.availableDays ?? 0} ${
+              (selectedBalance?.availableDays ?? 0) === 1 ? "día" : "días"
+            }`,
+        hint: availableDaysHint,
+        variant: (selectedBalance?.availableDays ?? 0) > 0 ? "success" : "warning",
+        icon: Sun,
+      },
+      {
         id: "days",
-        label: "Días disfrutados",
+        label: "Días disfrutados (mes)",
         value: `${currentMonthSummary.totalDays} ${currentMonthSummary.totalDays === 1 ? "día" : "días"}`,
         variant: "primary",
         icon: CalendarDays,
@@ -208,7 +253,7 @@ const VacationsInformation = ({ employee }) => {
         icon: FileText,
       },
     ],
-    [currentMonthSummary]
+    [currentMonthSummary, hasFiscalContract, selectedBalance, availableDaysHint]
   );
 
   const handleOpenCreateModal = () => {
@@ -318,7 +363,12 @@ const VacationsInformation = ({ employee }) => {
               <IncidentBadge $type={badgeType}>{typeLabel}</IncidentBadge>
               <IncidentReason>{record.notes || (isMoney ? "Vacacion en efectivo" : "Vación tomada como día libre")}</IncidentReason>
             </IncidentHeader>
-            <IncidentMeta>Registrado por {record.registeredBy || "Usuario"}</IncidentMeta>
+            <IncidentMeta>
+              Registrado por {record.registeredBy || "Usuario"}
+              {contractBalances.length > 1 && record.contractHireDate
+                ? ` · Contrato ${record.contractCompanyName || ""} (${formatDateDisplay(record.contractHireDate)})`
+                : ""}
+            </IncidentMeta>
           </IncidentContent>
           <IncidentValueBlock>
             <IncidentDiscount>
@@ -379,15 +429,43 @@ const VacationsInformation = ({ employee }) => {
             <SectionTitle>Registros del mes actual</SectionTitle>
             <TabDescription>Vacaciones registradas del mes actual</TabDescription>
           </div>
-          {canModify && (
-            <ActionButton type="button" onClick={handleOpenCreateModal}>
-              <Plus size={17} />
-              Registrar vacación
-            </ActionButton>
-          )}
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            {contractBalances.length > 1 && (
+              <YearFilterSelect
+                aria-label="Seleccionar contrato Fiscal"
+                value={String(selectedBalance?.contractId || "")}
+                onChange={(e) => setSelectedContractId(e.target.value)}
+              >
+                {contractBalances.map((cb) => (
+                  <option key={cb.contractId} value={String(cb.contractId)}>
+                    {cb.contractCompanyName} ({formatDateDisplay(cb.hireDate)}
+                    {cb.endDate ? ` - ${formatDateDisplay(cb.endDate)}` : " - Vigente"}) ·{" "}
+                    {cb.availableDays}d
+                  </option>
+                ))}
+              </YearFilterSelect>
+            )}
+            {canModify && (
+              <ActionButton
+                type="button"
+                onClick={handleOpenCreateModal}
+                disabled={Boolean(balance) && !hasAnyAvailableVacation}
+                title={
+                  !hasFiscalContract
+                    ? "Solo los empleados con contrato Fiscal pueden registrar vacaciones"
+                    : !hasAnyAvailableVacation
+                    ? availableDaysHint || "No tiene días de vacaciones disponibles"
+                    : "Registrar nueva vacación"
+                }
+              >
+                <Plus size={17} />
+                Registrar vacación
+              </ActionButton>
+            )}
+          </div>
         </TabHeader>
 
-        <SummaryGrid $columns={3}>
+        <SummaryGrid $columns={4}>
           {metrics.map((metric) => {
             const Icon = metric.icon;
             return (
@@ -395,6 +473,11 @@ const VacationsInformation = ({ employee }) => {
                 <SummaryContent>
                   <SummaryLabel>{metric.label}</SummaryLabel>
                   <SummaryValue>{metric.value}</SummaryValue>
+                  {metric.hint && (
+                    <span style={{ fontSize: "11px", color: "#64748b", marginTop: "2px", display: "block" }}>
+                      {metric.hint}
+                    </span>
+                  )}
                 </SummaryContent>
                 <SummaryIcon>
                   <Icon size={48} strokeWidth={1.7} />
@@ -473,6 +556,7 @@ const VacationsInformation = ({ employee }) => {
         isOpen={isModalOpen}
         mode={modalMode}
         record={selectedRecord}
+        balanceData={balance}
         onClose={handleCloseModal}
         onSubmit={handleSaveRecord}
       />

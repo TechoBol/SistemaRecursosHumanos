@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useLoginStore } from "../components/store/loginStore";
 import {
   getVacationsApi,
+  getVacationBalanceApi,
   createVacationApi,
   updateVacationApi,
   deleteVacationApi,
@@ -10,15 +11,22 @@ import {
 export const useVacations = (employeeId?: number) => {
   const { token, isLoggedIn } = useLoginStore();
   const [vacations, setVacations] = useState<any[]>([]);
+  const [balance, setBalance] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const fetchVacations = useCallback(async () => {
     if (!isLoggedIn || !token || !employeeId) return;
     setIsLoading(true);
     try {
-      const data = await getVacationsApi(token, employeeId);
+      const [data, balanceData] = await Promise.all([
+        getVacationsApi(token, employeeId),
+        getVacationBalanceApi(token, employeeId),
+      ]);
       if (data) {
         setVacations(data);
+      }
+      if (balanceData) {
+        setBalance(balanceData);
       }
     } catch (error) {
       console.error("Error en useVacations al obtener vacaciones:", error);
@@ -87,6 +95,7 @@ export const useVacations = (employeeId?: number) => {
 
   return {
     vacations,
+    balance,
     isLoading,
     fetchVacations,
     addVacation,
