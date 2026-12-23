@@ -77,8 +77,6 @@ const VacationModal = ({
     }
     const contractBalances = balanceData?.contractBalances || [];
     const defaultContract =
-      contractBalances.find((b) => b.isActive && b.availableDays > 0) ||
-      contractBalances.find((b) => b.availableDays > 0) ||
       balanceData?.activeBalance ||
       contractBalances[0] ||
       null;
