@@ -13,10 +13,16 @@ const calculateSeniority = (dateString) => {
     .map(Number);
 
   const today = new Date();
+  const startNorm = new Date(startYear, startMonth - 1, startDay);
+  const todayNorm = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+  if (todayNorm < startNorm) {
+    return { years: 0, months: 0, days: 0 };
+  }
 
   let years = today.getFullYear() - startYear;
   let months = today.getMonth() + 1 - startMonth;
-  let days = today.getDate() - startDay;
+  let days = today.getDate() - startDay + 1;
 
   if (days < 0) {
     months--;
