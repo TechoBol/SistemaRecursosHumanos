@@ -24,7 +24,7 @@ import DataTable from "../components/table/DataTable";
 import { useUsers } from "../hooks/useUsers";
 import { useRoles } from "../hooks/useRoles";
 import { usePermissions } from "../hooks/usePermissions";
-import { successToast } from "../services/toasts";
+import { errorToast, successToast } from "../services/toasts";
 
 const Users = () => {
   const { users, isLoading, createUser, updateUser, deleteUser } = useUsers();
@@ -80,7 +80,16 @@ const Users = () => {
     }
     if (result) {
       handleCloseModal();
-      successToast(modalMode === "edit" ? "Usuario actualizado correctamente." : "Usuario creado correctamente.");
+      if (result.emailSent === false) {
+        errorToast(result.serverMessage || "Usuario guardado, pero no se pudo enviar el correo.");
+      } else {
+        successToast(
+          result.serverMessage ||
+            (modalMode === "edit"
+              ? "Usuario actualizado correctamente."
+              : "Usuario creado correctamente.")
+        );
+      }
     }
   };
 
