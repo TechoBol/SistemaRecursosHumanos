@@ -34,7 +34,8 @@ export const useUsers = () => {
       const response = await createUserApi(token, userData);
       if (response) {
         await fetchUsers(); // Recarga la lista tras crear
-        return response.data || response;
+        const item = response.data || response;
+        return { ...item, emailSent: response.emailSent, serverMessage: response.message };
       }
       return null;
     } catch (error) {
@@ -52,7 +53,8 @@ export const useUsers = () => {
       const response = await updateUserApi(token, id, userData);
       if (response) {
         await fetchUsers(); // Recarga la lista tras actualizar
-        return response.data || response;
+        const item = response.data || response;
+        return { ...item, emailSent: response.emailSent, serverMessage: response.message };
       }
       return null;
     } catch (error) {
