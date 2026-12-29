@@ -4,6 +4,7 @@ import {
   Banknote,
   CalendarDays,
   DollarSign,
+  FileDown,
   MoreVertical,
   Pencil,
   Plus,
@@ -59,6 +60,7 @@ import { useLoginStore } from "../../components/store/loginStore";
 import { usePermissions } from "../../hooks/usePermissions";
 import AdvanceModal from "../../components/modals/AdvanceModal";
 import { useEmployeeAdvances } from "../../hooks/useEmployeeAdvances";
+import { generateAdvanceReceiptPdf } from "../../utils/advanceReceiptPdfGenerator";
 
 const createId = () => {
   if (
@@ -255,8 +257,11 @@ const AdvancesInformation = ({ employee }) => {
     }
   };
 
+  const handleDownloadReceipt = (record) => {
+    generateAdvanceReceiptPdf({ record, employee });
+  };
+
   const renderMobileMenu = (record) => {
-    if (!canModify) return null;
     return (
       <IncidentMenu>
         <IncidentMenuButton title="Opciones">
@@ -267,23 +272,37 @@ const AdvancesInformation = ({ employee }) => {
             type="button"
             onClick={(e) => {
               closeMenu(e);
-              handleOpenEditModal(record);
+              handleDownloadReceipt(record);
             }}
           >
-            <Pencil size={14} />
-            Editar
+            <FileDown size={14} />
+            Descargar recibo
           </IncidentMenuAction>
-          <IncidentMenuAction
-            type="button"
-            $variant="danger"
-            onClick={(e) => {
-              closeMenu(e);
-              handleDeleteRecord(record.id);
-            }}
-          >
-            <Trash2 size={14} />
-            Eliminar
-          </IncidentMenuAction>
+          {canModify && (
+            <>
+              <IncidentMenuAction
+                type="button"
+                onClick={(e) => {
+                  closeMenu(e);
+                  handleOpenEditModal(record);
+                }}
+              >
+                <Pencil size={14} />
+                Editar
+              </IncidentMenuAction>
+              <IncidentMenuAction
+                type="button"
+                $variant="danger"
+                onClick={(e) => {
+                  closeMenu(e);
+                  handleDeleteRecord(record.id);
+                }}
+              >
+                <Trash2 size={14} />
+                Eliminar
+              </IncidentMenuAction>
+            </>
+          )}
         </IncidentMenuList>
       </IncidentMenu>
     );
@@ -314,25 +333,34 @@ const AdvancesInformation = ({ employee }) => {
           <IncidentValueBlock>
             <IncidentDiscount>Bs {formatCurrency(record.amount)}</IncidentDiscount>
           </IncidentValueBlock>
-          {canModify && (
-            <IncidentActions>
-              <IncidentActionButton
-                type="button"
-                title="Editar"
-                onClick={() => handleOpenEditModal(record)}
-              >
-                <Pencil size={16} />
-              </IncidentActionButton>
-              <IncidentActionButton
-                type="button"
-                $variant="danger"
-                title="Eliminar"
-                onClick={() => handleDeleteRecord(record.id)}
-              >
-                <Trash2 size={16} />
-              </IncidentActionButton>
-            </IncidentActions>
-          )}
+          <IncidentActions>
+            <IncidentActionButton
+              type="button"
+              title="Descargar recibo PDF"
+              onClick={() => handleDownloadReceipt(record)}
+            >
+              <FileDown size={16} />
+            </IncidentActionButton>
+            {canModify && (
+              <>
+                <IncidentActionButton
+                  type="button"
+                  title="Editar"
+                  onClick={() => handleOpenEditModal(record)}
+                >
+                  <Pencil size={16} />
+                </IncidentActionButton>
+                <IncidentActionButton
+                  type="button"
+                  $variant="danger"
+                  title="Eliminar"
+                  onClick={() => handleDeleteRecord(record.id)}
+                >
+                  <Trash2 size={16} />
+                </IncidentActionButton>
+              </>
+            )}
+          </IncidentActions>
         </DesktopOnly>
 
         {/* Mobile View */}
