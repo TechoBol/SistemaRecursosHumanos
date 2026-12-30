@@ -6,9 +6,7 @@ import {
   Calendar,
   FileDown,
   CheckSquare,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   Clock,
   Palmtree,
   Search,
@@ -46,7 +44,6 @@ import {
   CollapsibleBody,
   DetailItemsGrid,
   StatusPill,
-  ActionIconButton,
   DetailItemRow,
   DetailItemTagGroup,
   DetailItemLabel,
@@ -533,12 +530,6 @@ const AbsenceControl = () => {
                       >
                         <ChevronRight size={22} />
                       </TableActionButton>
-                      <ActionIconButton
-                        type="button"
-                        aria-label={isCollapsed ? "Expandir detalles" : "Colapsar detalles"}
-                      >
-                        {isCollapsed ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
-                      </ActionIconButton>
                     </CollapsibleControls>
                   </CollapsibleActions>
                 </CollapsibleHeader>
