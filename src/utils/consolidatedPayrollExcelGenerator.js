@@ -515,7 +515,7 @@ export const exportConsolidatedPayrollExcel = async ({
           const isLeft = isName || col === 3 || isObs;
 
           return {
-            fill: makeFill(isName && endsThisMonth ? "FFFEF0C7" : rowBg),
+            fill: makeFill(isName && endsThisMonth ? "FFFFF4DA" : rowBg),
             font: {
               name: "Calibri",
               size: isObs ? 8 : 9,

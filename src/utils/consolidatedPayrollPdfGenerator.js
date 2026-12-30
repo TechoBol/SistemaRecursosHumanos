@@ -138,7 +138,7 @@ const buildConsolidatedEmployeeTableRow = (
       content: getEmployeeFullName(employee).toUpperCase(),
       styles: {
         halign: "left",
-        ...(endsThisMonth ? { fillColor: [254, 240, 199] } : {}),
+        ...(endsThisMonth ? { fillColor: [255, 244, 218] } : {}),
       },
     },
     {
