@@ -827,9 +827,11 @@ export const exportFiscalPayrollPdf = async ({
       fontSize: 6.8,
       textColor: theme.text,
       overflow: "linebreak",
+      valign: "middle",
+      minCellHeight: 10,
       cellPadding: {
-        top: 1.8,
-        bottom: 1.8,
+        top: 2.4,
+        bottom: 2.4,
         left: 1.5,
         right: 1.5,
       },

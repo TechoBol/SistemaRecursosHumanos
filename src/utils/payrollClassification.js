@@ -394,7 +394,7 @@ export const buildEmployeeObservations = (
     lines.push(`${terminationLabel} (${endDateFormatted})`);
   }
 
-  return lines.length > 0 ? lines.join("\n") : "-";
+  return lines.length > 0 ? lines.join("\n").toUpperCase() : "-";
 };
 
 /**

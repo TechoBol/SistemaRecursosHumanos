@@ -478,7 +478,7 @@ export const exportFiscalPayrollExcel = async ({
         netSalary,
         "",
       ]);
-      dataRow.height = 20;
+      dataRow.height = 28;
 
       const rowFill = idx % 2 === 1 ? makeFill(colors.zebra) : makeFill(colors.white);
       applyRowStyles(dataRow, 1, TOTAL_COLS, (col) => {
