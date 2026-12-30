@@ -17,6 +17,7 @@ import {
   getEmployeeFullName,
   buildIncidentsAndAdvancesMaps,
   buildEmployeeObservations,
+  isContractEndingInPayrollPeriod,
   groupConsolidatedPayrolls,
   computeNetByContractType,
   formatContractSummaryLabel,
@@ -111,12 +112,21 @@ const buildConsolidatedEmployeeTableRow = (
   index,
   theme,
   incidentsMap,
-  advancesMap
+  advancesMap,
+  periodMonth,
+  periodYear
 ) => {
+  const endsThisMonth = isContractEndingInPayrollPeriod(
+    employee,
+    periodMonth,
+    periodYear
+  );
   const observationsText = buildEmployeeObservations(
     employee,
     incidentsMap,
-    advancesMap
+    advancesMap,
+    periodMonth,
+    periodYear
   );
 
   return [
@@ -126,7 +136,10 @@ const buildConsolidatedEmployeeTableRow = (
     },
     {
       content: getEmployeeFullName(employee).toUpperCase(),
-      styles: { halign: "left" },
+      styles: {
+        halign: "left",
+        ...(endsThisMonth ? { fillColor: [254, 240, 199] } : {}),
+      },
     },
     {
       content: (employee.contractJobTitleName || employee.jobTitleName || "-").toUpperCase(),
@@ -315,7 +328,9 @@ const buildConsolidatedTableBody = (
   theme,
   consolidatedCompanyName,
   incidentsMap,
-  advancesMap
+  advancesMap,
+  periodMonth,
+  periodYear
 ) => {
   const fiscalGroups = groupConsolidatedPayrolls(payrolls, consolidatedCompanyName);
   const rows = [];
@@ -362,7 +377,9 @@ const buildConsolidatedTableBody = (
             index++,
             theme,
             incidentsMap,
-            advancesMap
+            advancesMap,
+            periodMonth,
+            periodYear
           )
         );
       });
@@ -655,7 +672,9 @@ export const exportConsolidatedPayrollPdf = async ({
     theme,
     companyName,
     incidentsMap,
-    advancesMap
+    advancesMap,
+    periodMonth,
+    periodYear
   );
   const overallTotals = totals || calculatePayrollTotals(payrolls);
   body.push(buildConsolidatedTotalsRow(overallTotals, theme, "TOTAL GENERAL", "general"));

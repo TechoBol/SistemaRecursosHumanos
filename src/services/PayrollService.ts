@@ -27,6 +27,7 @@ export interface PayrollItem {
   employeeGender?: string | null;
   hireDate: string | null;
   endDate?: string | null;
+  terminationType?: string | null;
   employeeType: string;
   jobTitleName: string;
   contractJobTitleName?: string;

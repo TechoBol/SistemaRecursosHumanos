@@ -14,6 +14,7 @@ import {
   getEmployeeFullName,
   buildIncidentsAndAdvancesMaps,
   buildEmployeeObservations,
+  isContractEndingInPayrollPeriod,
   groupConsolidatedPayrolls,
   computeNetByContractType,
   formatContractSummaryLabel,
@@ -467,10 +468,17 @@ export const exportConsolidatedPayrollExcel = async ({
 
       zebraToggle = false;
       division.payrolls.forEach((emp) => {
+        const endsThisMonth = isContractEndingInPayrollPeriod(
+          emp,
+          periodMonth,
+          periodYear
+        );
         const observationsText = buildEmployeeObservations(
           emp,
           incidentsMap,
-          advancesMap
+          advancesMap,
+          periodMonth,
+          periodYear
         );
         const obsLines = observationsText === "-" ? 1 : observationsText.split("\n").length;
 
@@ -499,14 +507,15 @@ export const exportConsolidatedPayrollExcel = async ({
         zebraToggle = !zebraToggle;
 
         applyRowStyles(empRow, 1, 17, (col) => {
+          const isName = col === 2;
           const isObs = col === 12;
           const isNet = col === 17;
           const isGross = col === 11;
           const isCenter = col === 1 || col === 4 || col === 5 || col === 7;
-          const isLeft = col === 2 || col === 3 || isObs;
+          const isLeft = isName || col === 3 || isObs;
 
           return {
-            fill: makeFill(rowBg),
+            fill: makeFill(isName && endsThisMonth ? "FFFEF0C7" : rowBg),
             font: {
               name: "Calibri",
               size: isObs ? 8 : 9,
