@@ -296,10 +296,45 @@ export const isDateWithinPayrollContract = (dateValue, payroll) => {
 };
 
 /**
- * Construye el texto detallado de observaciones (faltas, permisos, anticipos)
+ * Verifica si la fecha de fin de contrato del empleado pertenece al mes y año de la planilla.
+ */
+export const isContractEndingInPayrollPeriod = (
+  payroll,
+  periodMonth,
+  periodYear
+) => {
+  const endDateStr = extractIsoDate(payroll?.endDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(endDateStr)) return false;
+
+  const targetYear = Number(periodYear || payroll?.year);
+  const targetMonth = Number(periodMonth || payroll?.month);
+  if (!targetYear || !targetMonth) return false;
+
+  const [endYear, endMonth] = endDateStr.split("-").map(Number);
+  return endYear === targetYear && endMonth === targetMonth;
+};
+
+const getTerminationTypeLabel = (terminationType) => {
+  if (terminationType === "SERVICE_COMPLETION") {
+    return "Culminación de servicio";
+  }
+  if (terminationType === "DISMISSAL") {
+    return "Desvinculación";
+  }
+  return "Fin de contrato";
+};
+
+/**
+ * Construye el texto detallado de observaciones (faltas, permisos, anticipos y fin de contrato del mes)
  * filtrando por el rango de fechas del contrato cuando se recibe la fila de planilla.
  */
-export const buildEmployeeObservations = (employeeOrId, incidentsMap, advancesMap) => {
+export const buildEmployeeObservations = (
+  employeeOrId,
+  incidentsMap,
+  advancesMap,
+  periodMonth,
+  periodYear
+) => {
   const isPayrollObj = typeof employeeOrId === "object" && employeeOrId !== null;
   const employeeId = isPayrollObj ? employeeOrId.employeeId : employeeOrId;
   const rawIncidents = incidentsMap[employeeId] || [];
@@ -349,6 +384,15 @@ export const buildEmployeeObservations = (employeeOrId, incidentsMap, advancesMa
     const dateFormatted = formatSlashDate(adv.date || adv.advanceDate);
     lines.push(`Anticipo (${advConcept}) Bs ${amountFormatted} en ${dateFormatted}`);
   });
+
+  if (
+    isPayrollObj &&
+    isContractEndingInPayrollPeriod(employeeOrId, periodMonth, periodYear)
+  ) {
+    const terminationLabel = getTerminationTypeLabel(employeeOrId.terminationType);
+    const endDateFormatted = formatSlashDate(employeeOrId.endDate);
+    lines.push(`${terminationLabel} (${endDateFormatted})`);
+  }
 
   return lines.length > 0 ? lines.join("\n") : "-";
 };

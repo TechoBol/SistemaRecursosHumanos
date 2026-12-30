@@ -17,6 +17,7 @@ import {
   getEmployeeFullName,
   buildIncidentsAndAdvancesMaps,
   buildEmployeeObservations,
+  isContractEndingInPayrollPeriod,
   groupConsolidatedPayrolls,
   computeNetByContractType,
   formatContractSummaryLabel,
@@ -111,12 +112,21 @@ const buildConsolidatedEmployeeTableRow = (
   index,
   theme,
   incidentsMap,
-  advancesMap
+  advancesMap,
+  periodMonth,
+  periodYear
 ) => {
+  const endsThisMonth = isContractEndingInPayrollPeriod(
+    employee,
+    periodMonth,
+    periodYear
+  );
   const observationsText = buildEmployeeObservations(
     employee,
     incidentsMap,
-    advancesMap
+    advancesMap,
+    periodMonth,
+    periodYear
   );
 
   return [
@@ -126,7 +136,10 @@ const buildConsolidatedEmployeeTableRow = (
     },
     {
       content: getEmployeeFullName(employee).toUpperCase(),
-      styles: { halign: "left" },
+      styles: {
+        halign: "left",
+        ...(endsThisMonth ? { fillColor: [255, 244, 218] } : {}),
+      },
     },
     {
       content: (employee.contractJobTitleName || employee.jobTitleName || "-").toUpperCase(),
@@ -170,6 +183,7 @@ const buildConsolidatedEmployeeTableRow = (
         halign: "left",
         fontSize: 5.2,
         textColor: observationsText === "-" ? [148, 163, 184] : [51, 65, 85],
+        ...(endsThisMonth ? { fillColor: [255, 244, 218] } : {}),
       },
     },
     {
@@ -315,7 +329,9 @@ const buildConsolidatedTableBody = (
   theme,
   consolidatedCompanyName,
   incidentsMap,
-  advancesMap
+  advancesMap,
+  periodMonth,
+  periodYear
 ) => {
   const fiscalGroups = groupConsolidatedPayrolls(payrolls, consolidatedCompanyName);
   const rows = [];
@@ -362,7 +378,9 @@ const buildConsolidatedTableBody = (
             index++,
             theme,
             incidentsMap,
-            advancesMap
+            advancesMap,
+            periodMonth,
+            periodYear
           )
         );
       });
@@ -655,7 +673,9 @@ export const exportConsolidatedPayrollPdf = async ({
     theme,
     companyName,
     incidentsMap,
-    advancesMap
+    advancesMap,
+    periodMonth,
+    periodYear
   );
   const overallTotals = totals || calculatePayrollTotals(payrolls);
   body.push(buildConsolidatedTotalsRow(overallTotals, theme, "TOTAL GENERAL", "general"));
