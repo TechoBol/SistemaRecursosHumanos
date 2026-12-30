@@ -257,8 +257,8 @@ const AdvancesInformation = ({ employee }) => {
     }
   };
 
-  const handleDownloadReceipt = (record) => {
-    generateAdvanceReceiptPdf({ record, employee });
+  const handleDownloadReceipt = async (record) => {
+    await generateAdvanceReceiptPdf({ record, employee });
   };
 
   const renderMobileMenu = (record) => {
