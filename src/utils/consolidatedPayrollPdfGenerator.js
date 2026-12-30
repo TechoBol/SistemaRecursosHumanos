@@ -183,6 +183,7 @@ const buildConsolidatedEmployeeTableRow = (
         halign: "left",
         fontSize: 5.2,
         textColor: observationsText === "-" ? [148, 163, 184] : [51, 65, 85],
+        ...(endsThisMonth ? { fillColor: [255, 244, 218] } : {}),
       },
     },
     {
