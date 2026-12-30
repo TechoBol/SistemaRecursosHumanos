@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, Eye, ChevronRight, Calendar, FileDown, FileSpreadsheet, CheckCircle2, Lock, FileText } from "lucide-react";
 import Swal from "sweetalert2";
@@ -306,24 +306,26 @@ const PayrollContract = () => {
   };
 
   {/* BOLETA INDIVIDUAL */}
-  const handleExportSinglePaymentSlip = async (row) => {
-    try {
-      // Usar la empresa de contrato de la fila (o la empresa activa del filtro)
-      const targetCompany =
-        companies.find((c) => c.id === Number(row.contractCompanyId)) ||
-        activeCompany;
+  const handleExportSinglePaymentSlip = useCallback(
+    async (row) => {
+      try {
+        // Usar estrictamente la empresa de contrato de la fila (sin fallback a empresa consolidada ni otra)
+        const targetCompany =
+          companies.find((c) => c.id === Number(row.contractCompanyId)) || null;
 
-      await exportPaymentSlipsPdf({
-        payrolls: [row],
-        company: targetCompany,
-        periodMonth: selectedMonth,
-        periodYear: selectedYear,
-      });
-    } catch (err) {
-      console.error("Error al generar boleta individual:", err);
-      errorToast("No se pudo generar la boleta de pago del empleado.");
-    }
-  };
+        await exportPaymentSlipsPdf({
+          payrolls: [row],
+          company: targetCompany,
+          periodMonth: selectedMonth,
+          periodYear: selectedYear,
+        });
+      } catch (err) {
+        console.error("Error al generar boleta individual:", err);
+        errorToast("No se pudo generar la boleta de pago del empleado.");
+      }
+    },
+    [companies, selectedMonth, selectedYear]
+  );
 
   const columns = useMemo(
     () => [
@@ -496,7 +498,7 @@ const PayrollContract = () => {
         ),
       },
     ],
-    []
+    [handleExportSinglePaymentSlip, navigate]
   );
 
   const selectedMonthName = ALL_MONTHS.find((month) => month.value === selectedMonth)?.label || "";

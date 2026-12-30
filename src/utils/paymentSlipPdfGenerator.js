@@ -1,6 +1,5 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-
 import techobolLogo from "../assets/logotechobol.png";
 import megadisLogo from "../assets/logomegadis.png";
 import rhinoconsLogo from "../assets/logorhinocons.jpeg";
@@ -32,8 +31,9 @@ const getCompanyKey = (companyName = "") => {
 
   if (name.includes("megadis")) return "MEGADIS";
   if (name.includes("rhinocons")) return "RHINOCONS";
+  if (name.includes("techo")) return "TECHOBOL";
 
-  return "TECHOBOL";
+  return null;
 };
 
 const loadImage = (src) =>
@@ -50,7 +50,10 @@ const getEmployeeName = (employee) =>
     : employee.employeeName || "-";
 
 const getCompanyLogo = async (companyName) => {
-  const logo = COMPANY_LOGOS[getCompanyKey(companyName)];
+  const key = getCompanyKey(companyName);
+  if (!key) return null;
+
+  const logo = COMPANY_LOGOS[key];
   const image = await loadImage(logo.src);
 
   return {
@@ -80,7 +83,7 @@ const drawSlip = ({
   width,
   height,
 }) => {
-  const companyName = company?.name || "";
+  const companyName = company?.legalName || company?.name || "";
   const companyTaxId = company?.taxId || "";
   const employeeName = getEmployeeName(payroll);
   const employeeCity =
@@ -139,35 +142,37 @@ const drawSlip = ({
   // LOGO
   // =========================
 
-  const logoAreaX = contentX + 6;
-  const logoAreaY = topBoxY + 4;
+  if (logo?.image) {
+    const logoAreaX = contentX + 6;
+    const logoAreaY = topBoxY + 4;
 
-  const maxLogoWidth = 24;
-  const maxLogoHeight = 20;
+    const maxLogoWidth = 24;
+    const maxLogoHeight = 20;
 
-  const logoScale = Math.min(
-    maxLogoWidth / logo.image.width,
-    maxLogoHeight / logo.image.height
-  );
+    const logoScale = Math.min(
+      maxLogoWidth / logo.image.width,
+      maxLogoHeight / logo.image.height
+    );
 
-  const logoWidth = logo.image.width * logoScale;
-  const logoHeight = logo.image.height * logoScale;
+    const logoWidth = logo.image.width * logoScale;
+    const logoHeight = logo.image.height * logoScale;
 
-  // Centramos el logo dentro de su área
-  const logoX =
-    logoAreaX + (maxLogoWidth - logoWidth) / 2;
+    // Centramos el logo dentro de su área
+    const logoX =
+      logoAreaX + (maxLogoWidth - logoWidth) / 2;
 
-  const logoY =
-    logoAreaY + (maxLogoHeight - logoHeight) / 2;
+    const logoY =
+      logoAreaY + (maxLogoHeight - logoHeight) / 2;
 
-  doc.addImage(
-    logo.image,
-    logo.format,
-    logoX,
-    logoY,
-    logoWidth,
-    logoHeight
-  );
+    doc.addImage(
+      logo.image,
+      logo.format,
+      logoX,
+      logoY,
+      logoWidth,
+      logoHeight
+    );
+  }
 
   // =========================
   // SEPARADOR
@@ -195,11 +200,13 @@ const drawSlip = ({
   doc.setFontSize(10.8);
   doc.setTextColor(...theme.primaryDark);
 
-  doc.text(
-    companyName.toUpperCase(),
-    companyTextX,
-    topBoxY + 10
-  );
+  if (companyName) {
+    doc.text(
+      companyName.toUpperCase(),
+      companyTextX,
+      topBoxY + 10
+    );
+  }
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(6.8);
@@ -520,7 +527,7 @@ export const exportPaymentSlipsPdf = async ({
 }) => {
   if (!payrolls.length) return;
 
-  const companyName = company?.name || "";
+  const companyName = company?.name || company?.legalName || "";
   const theme = getPayrollTheme(companyName);
   const logo = await getCompanyLogo(companyName);
 
