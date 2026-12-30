@@ -1,19 +1,58 @@
 import jsPDF from "jspdf";
+import techobolLogo from "../assets/logotechobol.png";
+import megadisLogo from "../assets/logomegadis.png";
+import rhinoconsLogo from "../assets/logorhinocons.jpeg";
+import {
+  MONTH_NAMES,
+  formatMoneyPdf,
+  getPayrollTheme,
+} from "../components/ui/PayrollPDF.styles";
 
-const MONTH_NAMES = [
-  "Enero",
-  "Febrero",
-  "Marzo",
-  "Abril",
-  "Mayo",
-  "Junio",
-  "Julio",
-  "Agosto",
-  "Septiembre",
-  "Octubre",
-  "Noviembre",
-  "Diciembre",
-];
+const COMPANY_LOGOS = {
+  TECHOBOL: {
+    src: techobolLogo,
+    format: "PNG",
+  },
+  MEGADIS: {
+    src: megadisLogo,
+    format: "PNG",
+  },
+  RHINOCONS: {
+    src: rhinoconsLogo,
+    format: "JPEG",
+  },
+};
+
+const getCompanyKey = (companyName = "") => {
+  const name = String(companyName).toLowerCase();
+  if (name.includes("megadis")) return "MEGADIS";
+  if (name.includes("rhinocons")) return "RHINOCONS";
+  if (name.includes("techo")) return "TECHOBOL";
+  return null;
+};
+
+const loadImage = (src) =>
+  new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = src;
+  });
+
+const getCompanyLogo = async (companyName) => {
+  const key = getCompanyKey(companyName);
+  if (!key) return null;
+  const logo = COMPANY_LOGOS[key];
+  try {
+    const image = await loadImage(logo.src);
+    return {
+      image,
+      format: logo.format,
+    };
+  } catch {
+    return null;
+  }
+};
 
 const UNITS = [
   "",
@@ -144,12 +183,7 @@ const numberToAmountWordsEs = (value = 0) => {
   const intPart = Number(intPartStr);
   const words = integerToWordsEs(intPart);
   const capitalized = words.charAt(0).toUpperCase() + words.slice(1);
-  return `${capitalized} ${decPartStr}/100`;
-};
-
-const formatAmountNumber = (value = 0) => {
-  const numeric = Number(value) || 0;
-  return `${numeric.toFixed(2)}-`;
+  return `${capitalized} ${decPartStr}/100 bolivianos`;
 };
 
 const parseAdvanceDateParts = (dateStr = "") => {
@@ -158,7 +192,7 @@ const parseAdvanceDateParts = (dateStr = "") => {
     return { day: "", month: "", year: "" };
   }
   const [year, monthNum, day] = parts;
-  const monthIdx = Number(monthNum) - 1;
+  const monthIdx = Number(monthNum);
   return {
     day: String(Number(day)).padStart(2, "0"),
     month: MONTH_NAMES[monthIdx] || "",
@@ -196,7 +230,11 @@ const drawReceiptCopy = ({
   y,
   width,
   height,
+  copyLabel,
+  theme,
+  logo,
   companyLegalName,
+  companyTaxId,
   companyAddress,
   receiptNumber,
   amountFormatted,
@@ -206,215 +244,264 @@ const drawReceiptCopy = ({
   year,
   concept,
   employeeName,
+  employeeCi,
   contractJobTitle,
 }) => {
-  const blueText = [31, 78, 121];
-  const blackText = [20, 20, 20];
-  const borderColor = [40, 40, 40];
+  const darkText = [15, 23, 42];
+  const labelText = [51, 65, 85];
+  const mutedText = [100, 116, 139];
+  const boxBorder = [203, 213, 225];
+  const lineGray = [203, 213, 225];
+  const sigLineGray = [148, 163, 184];
 
-  // Outer box
-  doc.setDrawColor(...borderColor);
-  doc.setLineWidth(0.45);
+  // Outer card border
+  doc.setDrawColor(...boxBorder);
+  doc.setLineWidth(0.35);
   doc.rect(x, y, width, height);
 
-  doc.setLineWidth(0.2);
-  doc.rect(x + 1.2, y + 1.2, width - 2.4, height - 2.4);
+  const innerX = x + 7;
+  const innerRight = x + width - 7;
 
-  const innerX = x + 6;
-  const innerRight = x + width - 6;
-  const innerWidth = innerRight - innerX;
+  // Header left: Logo + Company Legal Name + NIT + Address
+  const headerTopY = y + 6;
+  const logoSize = 13;
+  let companyTextX = innerX;
 
-  // Top-left company info box
-  const companyBoxW = 54;
-  const companyBoxH = 17;
-  const companyBoxY = y + 5;
-  doc.setLineWidth(0.35);
-  doc.rect(innerX, companyBoxY, companyBoxW, companyBoxH);
+  if (logo?.image) {
+    const imgRatio = logo.image.width / logo.image.height || 1;
+    let drawW = logoSize;
+    let drawH = logoSize;
+    if (imgRatio > 1) {
+      drawH = logoSize / imgRatio;
+    } else {
+      drawW = logoSize * imgRatio;
+    }
+    const logoOffsetY = headerTopY + (logoSize - drawH) / 2;
+    doc.addImage(logo.image, logo.format, innerX, logoOffsetY, drawW, drawH);
+    companyTextX = innerX + logoSize + 4;
+  }
 
-  doc.setTextColor(...blueText);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  const companyTitleLines = companyLegalName
-    ? doc.splitTextToSize(companyLegalName, companyBoxW - 4)
-    : [];
-  let companyTextY = companyBoxY + 5;
-  if (companyTitleLines.length > 0) {
-    doc.text(companyTitleLines.slice(0, 2), innerX + companyBoxW / 2, companyTextY, {
-      align: "center",
-    });
-    companyTextY += Math.min(companyTitleLines.length, 2) * 3.6;
+  let infoY = headerTopY + 3.5;
+  if (companyLegalName) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10.5);
+    doc.setTextColor(...darkText);
+    doc.text(companyLegalName, companyTextX, infoY);
+    infoY += 4.3;
+  }
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.2);
+  doc.setTextColor(...mutedText);
+
+  if (companyTaxId) {
+    doc.text(`NIT ${companyTaxId}`, companyTextX, infoY);
+    infoY += 3.8;
   }
 
   if (companyAddress) {
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(7.2);
-    const addressLines = doc.splitTextToSize(companyAddress, companyBoxW - 4);
-    doc.text(addressLines.slice(0, 2), innerX + companyBoxW / 2, companyTextY + 0.5, {
-      align: "center",
-    });
+    const addressLines = doc.splitTextToSize(companyAddress, 85);
+    doc.text(addressLines.slice(0, 2), companyTextX, infoY);
   }
 
-  // Top-right receipt number box
-  const numBoxW = 36;
-  const numBoxH = 7;
-  const numBoxX = innerRight - numBoxW;
-  const numBoxY = y + 5;
-  doc.setLineWidth(0.35);
-  doc.rect(numBoxX, numBoxY, numBoxW, numBoxH);
-  doc.setTextColor(...blackText);
+  // Header right: Copy label + N.º 0000055
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
-  doc.text(`N°  ${receiptNumber}`, numBoxX + numBoxW / 2, numBoxY + 4.8, {
-    align: "center",
+  doc.setFontSize(7.5);
+  doc.setTextColor(...mutedText);
+  doc.text(copyLabel, innerRight, headerTopY + 2.5, { align: "right" });
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.5);
+  doc.setTextColor(...darkText);
+  doc.text(`N.º ${receiptNumber}`, innerRight, headerTopY + 7.5, {
+    align: "right",
   });
 
   // Title
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13.5);
-  doc.setTextColor(...blackText);
-  doc.text("RECIBO DE ANTICIPOS", x + width / 2, y + 27.5, { align: "center" });
+  doc.setTextColor(...theme.primary);
+  doc.text("RECIBO DE ANTICIPO", x + width / 2, y + 27.5, { align: "center" });
 
   // Amount & Date row
-  const row1Y = y + 36.5;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(...blueText);
-  doc.text("Bs.", innerX, row1Y);
-  doc.text(amountFormatted, innerX + 10, row1Y);
-  doc.setDrawColor(...borderColor);
-  doc.setLineWidth(0.25);
-  doc.line(innerX, row1Y + 1.5, innerX + 58, row1Y + 1.5);
-
-  // Date grid: DIA | 30 | MES | Septiembre | AÑO | 2026
-  const dateCols = [
-    { label: "DIA", w: 12, isHeader: true },
-    { label: day, w: 13, isHeader: false },
-    { label: "MES", w: 13, isHeader: true },
-    { label: month, w: 28, isHeader: false },
-    { label: "AÑO", w: 13, isHeader: true },
-    { label: year, w: 15, isHeader: false },
-  ];
-  const dateTotalW = dateCols.reduce((sum, c) => sum + c.w, 0);
-  let curDateX = innerRight - dateTotalW;
-  const dateBoxY = row1Y - 4.8;
-  const dateBoxH = 6.2;
-
-  dateCols.forEach((col) => {
-    doc.rect(curDateX, dateBoxY, col.w, dateBoxH);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.8);
-    doc.setTextColor(...(col.isHeader ? blackText : blueText));
-    doc.text(String(col.label || ""), curDateX + col.w / 2, dateBoxY + 4.3, {
-      align: "center",
-    });
-    curDateX += col.w;
-  });
-
-  // Son:
-  const sonY = y + 46.5;
+  const row1Y = y + 38.5;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
-  doc.setTextColor(...blackText);
+  doc.setTextColor(...labelText);
+  doc.text("Bs.", innerX, row1Y);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(...darkText);
+  doc.text(amountFormatted, innerX + 10, row1Y);
+
+  doc.setDrawColor(...lineGray);
+  doc.setLineWidth(0.3);
+  doc.line(innerX + 8, row1Y + 1.6, innerX + 44, row1Y + 1.6);
+
+  // Date fields: Día [30] Mes [Septiembre] Año [2026]
+  const dateY = row1Y;
+  const yearLineEnd = innerRight;
+  const yearLineStart = yearLineEnd - 17;
+  const yearLabelX = yearLineStart - 8;
+
+  const monthLineEnd = yearLabelX - 4;
+  const monthLineStart = monthLineEnd - 29;
+  const monthLabelX = monthLineStart - 9;
+
+  const dayLineEnd = monthLabelX - 4;
+  const dayLineStart = dayLineEnd - 13;
+  const dayLabelX = dayLineStart - 8;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(...labelText);
+  doc.text("Día", dayLabelX, dateY);
+  doc.text("Mes", monthLabelX, dateY);
+  doc.text("Año", yearLabelX, dateY);
+
+  doc.setTextColor(...darkText);
+  doc.setFontSize(9.5);
+  doc.text(day, (dayLineStart + dayLineEnd) / 2, dateY, { align: "center" });
+  doc.text(month, (monthLineStart + monthLineEnd) / 2, dateY, { align: "center" });
+  doc.text(year, (yearLineStart + yearLineEnd) / 2, dateY, { align: "center" });
+
+  doc.line(dayLineStart, dateY + 1.6, dayLineEnd, dateY + 1.6);
+  doc.line(monthLineStart, dateY + 1.6, monthLineEnd, dateY + 1.6);
+  doc.line(yearLineStart, dateY + 1.6, yearLineEnd, dateY + 1.6);
+
+  // Son:
+  const sonY = y + 49;
+  const sonLineStart = innerX + 16;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(...labelText);
   doc.text("Son:", innerX, sonY);
-  doc.setTextColor(...blueText);
-  doc.text(amountWords, innerX + 18, sonY);
-  doc.line(innerX + 16, sonY + 1.4, innerRight, sonY + 1.4);
+  doc.setTextColor(...darkText);
+  doc.text(amountWords, sonLineStart + 2, sonY, {
+    maxWidth: innerRight - sonLineStart - 3,
+  });
+  doc.line(sonLineStart, sonY + 1.6, innerRight, sonY + 1.6);
 
   // Nombre o razón social del empleador:
-  const employerY = y + 57;
-  const rightFieldX = innerX + 76;
-  doc.setTextColor(...blackText);
+  const employerY = y + 59.5;
+  const rightFieldX = innerX + 74;
+  doc.setTextColor(...labelText);
   doc.text("Nombre o razón social del empleador:", innerX, employerY);
-  doc.setTextColor(...blueText);
+  doc.setTextColor(...darkText);
   if (companyLegalName) {
-    doc.text(companyLegalName, (rightFieldX + innerRight) / 2, employerY, {
-      align: "center",
+    doc.text(companyLegalName, rightFieldX + 2, employerY, {
+      maxWidth: innerRight - rightFieldX - 3,
     });
   }
-  doc.line(rightFieldX, employerY + 1.4, innerRight, employerY + 1.4);
+  doc.line(rightFieldX, employerY + 1.6, innerRight, employerY + 1.6);
 
   // Concepto:
-  const conceptY = y + 66.5;
-  doc.setTextColor(...blackText);
+  const conceptY = y + 69;
+  doc.setTextColor(...labelText);
   doc.text("Concepto:", innerX, conceptY);
-  doc.setTextColor(...blueText);
-  doc.text(concept, (rightFieldX + innerRight) / 2, conceptY, {
-    align: "center",
-  });
-  doc.line(rightFieldX, conceptY + 1.4, innerRight, conceptY + 1.4);
+  doc.setTextColor(...darkText);
+  doc.text(concept, rightFieldX + 2, conceptY);
+  doc.line(rightFieldX, conceptY + 1.6, innerRight, conceptY + 1.6);
 
   // Trabajador: ... Cargo: ...
-  const workerY = y + 76;
-  const workerLineStart = innerX + 20;
-  const workerLineEnd = innerX + 94;
-  const cargoLabelX = innerX + 98;
-  const cargoLineStart = innerX + 112;
+  const workerY = y + 78.5;
+  const workerLineStart = innerX + 21;
+  const workerLineEnd = innerX + 88;
+  const cargoLabelX = innerX + 94;
+  const cargoLineStart = innerX + 108;
 
-  doc.setTextColor(...blackText);
+  doc.setTextColor(...labelText);
   doc.text("Trabajador:", innerX, workerY);
-  doc.setTextColor(...blueText);
-  doc.text(employeeName, (workerLineStart + workerLineEnd) / 2, workerY, {
-    align: "center",
-    maxWidth: workerLineEnd - workerLineStart - 2,
+  doc.setTextColor(...darkText);
+  doc.text(employeeName, workerLineStart + 2, workerY, {
+    maxWidth: workerLineEnd - workerLineStart - 3,
   });
-  doc.line(workerLineStart, workerY + 1.4, workerLineEnd, workerY + 1.4);
+  doc.line(workerLineStart, workerY + 1.6, workerLineEnd, workerY + 1.6);
 
-  doc.setTextColor(...blackText);
+  doc.setTextColor(...labelText);
   doc.text("Cargo:", cargoLabelX, workerY);
-  doc.setTextColor(...blueText);
+  doc.setTextColor(...darkText);
   if (contractJobTitle) {
-    doc.text(contractJobTitle, (cargoLineStart + innerRight) / 2, workerY, {
-      align: "center",
-      maxWidth: innerRight - cargoLineStart - 2,
+    doc.text(contractJobTitle, cargoLineStart + 2, workerY, {
+      maxWidth: innerRight - cargoLineStart - 3,
     });
   }
-  doc.line(cargoLineStart, workerY + 1.4, innerRight, workerY + 1.4);
+  doc.line(cargoLineStart, workerY + 1.6, innerRight, workerY + 1.6);
 
   // Signatures
-  const sigLineY = y + 96;
+  const sigLineY = y + 97;
   const sigW = 58;
-  const leftSigX = innerX + 14;
-  const rightSigX = innerRight - sigW - 10;
+  const leftSigX = innerX + 12;
+  const rightSigX = innerRight - sigW - 12;
 
-  doc.setDrawColor(...borderColor);
-  doc.setLineWidth(0.3);
+  doc.setDrawColor(...sigLineGray);
+  doc.setLineWidth(0.35);
   doc.line(leftSigX, sigLineY, leftSigX + sigW, sigLineY);
   doc.line(rightSigX, sigLineY, rightSigX + sigW, sigLineY);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  doc.setTextColor(...blackText);
-  doc.text("Entregue conforme", leftSigX + sigW / 2, sigLineY + 4.5, {
+  doc.setTextColor(...labelText);
+  doc.text("Entregué conforme", leftSigX + sigW / 2, sigLineY + 4.5, {
     align: "center",
   });
-  doc.text("CI........................................", leftSigX + 8, sigLineY + 9.2);
-
   doc.text("Recibí conforme", rightSigX + sigW / 2, sigLineY + 4.5, {
     align: "center",
   });
-  doc.text("CI........................................", rightSigX + 8, sigLineY + 9.2);
+
+  doc.setFontSize(8.2);
+  doc.setTextColor(...mutedText);
+  doc.setDrawColor(...lineGray);
+  doc.setLineWidth(0.28);
+
+  doc.text("C.I.:", leftSigX + 11, sigLineY + 9.5);
+  doc.line(leftSigX + 19, sigLineY + 11, leftSigX + 47, sigLineY + 11);
+
+  doc.text("C.I.:", rightSigX + 11, sigLineY + 9.5);
+  if (employeeCi) {
+    doc.setTextColor(...darkText);
+    doc.text(employeeCi, rightSigX + 33, sigLineY + 9.5, { align: "center" });
+  }
+  doc.line(rightSigX + 19, sigLineY + 11, rightSigX + 47, sigLineY + 11);
 };
 
-export const generateAdvanceReceiptPdf = ({ record, employee }) => {
+export const generateAdvanceReceiptPdf = async ({ record, employee }) => {
   if (!record || !employee) return;
 
   const contract = resolveContractForAdvance(employee, record.date);
+  const companyNameForTheme =
+    contract?.contractCompany?.name ||
+    contract?.contractCompany?.legalName ||
+    "";
   const companyLegalName =
     contract?.contractCompany?.legalName ||
     contract?.contractCompany?.name ||
     "";
+  const companyTaxId = contract?.contractCompany?.taxId || "";
   const companyAddress = contract?.contractCompany?.address || "";
   const contractJobTitle = contract?.contractJobTitle?.name || "";
+
+  const theme = companyNameForTheme
+    ? getPayrollTheme(companyNameForTheme)
+    : { primary: [30, 41, 59] };
+  const logo = companyNameForTheme
+    ? await getCompanyLogo(companyNameForTheme)
+    : null;
 
   const firstName = employee.firstName || employee.firstNames || "";
   const lastName = employee.lastName || employee.lastNames || "";
   const employeeName = `${firstName} ${lastName}`.trim() || "-";
 
+  const docNum = employee.ci || employee.documentNumber || "";
+  const ciExt = employee.ciExtension || "";
+  const employeeCi = docNum ? `${docNum}${ciExt ? ` ${ciExt}` : ""}` : "";
+
   const receiptNumber = String(record.id || 0).padStart(7, "0");
-  const amountFormatted = formatAmountNumber(record.amount);
+  const amountFormatted = formatMoneyPdf(record.amount);
   const amountWords = numberToAmountWordsEs(record.amount);
   const { day, month, year } = parseAdvanceDateParts(record.date);
-  const concept = record.type === "debt" ? "Deuda" : "Anticipo de salario";
+  const concept = "Anticipo de salario";
 
   const doc = new jsPDF({
     orientation: "portrait",
@@ -425,16 +512,20 @@ export const generateAdvanceReceiptPdf = ({ record, employee }) => {
   const pageWidth = doc.internal.pageSize.getWidth();
   const marginX = 12;
   const boxWidth = pageWidth - marginX * 2;
-  const boxHeight = 116;
+  const boxHeight = 114;
 
-  // Mitad superior (Empresa)
+  // Mitad superior (Original · Empresa)
   drawReceiptCopy({
     doc,
     x: marginX,
     y: 12,
     width: boxWidth,
     height: boxHeight,
+    copyLabel: "ORIGINAL · EMPRESA",
+    theme,
+    logo,
     companyLegalName,
+    companyTaxId,
     companyAddress,
     receiptNumber,
     amountFormatted,
@@ -444,17 +535,30 @@ export const generateAdvanceReceiptPdf = ({ record, employee }) => {
     year,
     concept,
     employeeName,
+    employeeCi,
     contractJobTitle,
   });
 
-  // Mitad inferior (Empleado)
+  // Línea punteada de corte en el centro
+  const cutY = 139.7;
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.setLineDashPattern([2, 2], 0);
+  doc.line(marginX, cutY, pageWidth - marginX, cutY);
+  doc.setLineDashPattern([], 0);
+
+  // Mitad inferior (Copia · Trabajador)
   drawReceiptCopy({
     doc,
     x: marginX,
-    y: 148,
+    y: 153,
     width: boxWidth,
     height: boxHeight,
+    copyLabel: "COPIA · TRABAJADOR",
+    theme,
+    logo,
     companyLegalName,
+    companyTaxId,
     companyAddress,
     receiptNumber,
     amountFormatted,
@@ -464,6 +568,7 @@ export const generateAdvanceReceiptPdf = ({ record, employee }) => {
     year,
     concept,
     employeeName,
+    employeeCi,
     contractJobTitle,
   });
 
