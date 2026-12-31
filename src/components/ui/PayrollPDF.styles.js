@@ -18,7 +18,7 @@ const BASE_THEME = {
   totalsBg: [241, 245, 249],
   text: [30, 41, 59],
   mutedText: [100, 116, 139],
-  border: [226, 232, 240],
+  border: [226, 232, 240], //border: [203, 213, 225], border: [190, 200, 212],
   white: [255, 255, 255],
 };
 
