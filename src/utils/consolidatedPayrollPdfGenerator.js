@@ -618,7 +618,12 @@ export const exportConsolidatedPayrollPdf = async ({
         left: 1.0,
         right: 1.0,
       },
-      lineWidth: 0.1,
+      lineWidth: {
+        top: 0.5,
+        bottom: 0.5,
+        left: 0.2,
+        right: 0.2,
+      },
       lineColor: theme.border,
     },
 
